@@ -12,11 +12,8 @@ Windows 11 のタスクバー通知領域（システムトレイ）に、Blueto
 ## 必要環境
 
 - Windows 10 version 2004 (19041) 以降 / Windows 11
-- 実行: .NET 8 Desktop Runtime
-- ビルド: .NET SDK 8 以降（.NET 10 SDK で動作確認）
-
-> 注: .NET 8 は 2026-11 にサポートが終了しています。EOL ターゲットの警告（NETSDK1138）は
-> csproj の `<CheckEolTargetFramework>false</CheckEolTargetFramework>` で抑止しています。
+- 実行: .NET 10 Desktop Runtime
+- ビルド: .NET SDK 10 以降
 
 ## ビルド・テスト・実行
 
@@ -28,7 +25,7 @@ dotnet test
 dotnet run --project src/TaskBarApp
 ```
 
-ビルド済みの exe は `src\TaskBarApp\bin\Debug\net8.0-windows10.0.19041.0\TaskBarApp.exe` です。
+ビルド済みの exe は `src\TaskBarApp\bin\Debug\net10.0-windows10.0.19041.0\TaskBarApp.exe` です。
 起動するとトレイに常駐します。終了はトレイアイコンの右クリックメニュー「終了」から行います。
 
 ## `--dump`（診断出力）
@@ -109,7 +106,7 @@ JSON が壊れている場合は既定値で動作し、ファイルは書き換
 
 ```
 TaskBarApp.sln
-src/TaskBarApp/                      アプリ本体 (net8.0-windows10.0.19041.0, WinForms, WinExe)
+src/TaskBarApp/                      アプリ本体 (net10.0-windows10.0.19041.0, WinForms, WinExe)
   Program.cs                         エントリポイント。--dump 判定、多重起動防止、未処理例外ハンドラ、Application.Run
   App/
     TrayApplicationContext.cs        常駐モードの組み立て（設定 → Provider → DeviceStateManager → トレイ）と終了処理
