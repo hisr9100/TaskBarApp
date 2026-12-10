@@ -15,7 +15,7 @@ public interface IDeviceStateManager : IDisposable
     /// <summary>このセッションで一度でも残量が取れた全デバイス（TargetDevices・接続状態で絞らない）。名前（大小無視）→DeviceId 順。スレッドセーフ。</summary>
     IReadOnlyList<DeviceState> GetKnownDevices();
 
-    /// <summary>設定を差し替える（内部で SettingsStore.Normalize したコピーを保持）。スナップショットを再計算し、変化があれば呼び出しスレッドで同期的に StatesChanged を発火。RefreshIntervalSeconds は実行中の定期更新には反映しない（再起動後に反映）。</summary>
+    /// <summary>設定を差し替える（内部で SettingsStore.Normalize したコピーを保持）。スナップショットを再計算し、変化があれば呼び出しスレッドで同期的に StatesChanged を発火。RefreshIntervalSeconds も即時反映する（定期更新タイマーを新しい間隔で再始動。即時更新はしない）。</summary>
     void ApplySettings(AppSettings settings);
 
     /// <summary>監視開始＋即時 1 回目更新＋定期更新開始。2 回目以降は無視。</summary>

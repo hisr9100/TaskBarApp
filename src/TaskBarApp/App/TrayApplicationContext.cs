@@ -7,9 +7,8 @@ using TaskBarApp.UI;
 namespace TaskBarApp.App;
 
 /// <summary>常駐モードの組み立て（設定 → Provider → StateManager → トレイ）と後始末。</summary>
-// TODO: 低残量トースト通知（LowBatteryThreshold を下回った時にデバイスごとに 1 回だけ通知）。
 // TODO: Windows 起動時の自動起動（HKCU\Software\Microsoft\Windows\CurrentVersion\Run への登録/解除）。
-// TODO: settings.json の手編集の即時反映（FileSystemWatcher）。設定ウィンドウからの変更は即時反映済み。更新間隔は再起動後に反映。
+// TODO: settings.json の手編集の即時反映（FileSystemWatcher）。設定ウィンドウからの変更は即時反映済み。
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private TrayIconManager? _tray;
