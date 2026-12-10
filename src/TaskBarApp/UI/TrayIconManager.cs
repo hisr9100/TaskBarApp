@@ -22,9 +22,15 @@ public sealed class TrayIconManager : IDisposable
     private SettingsForm? _settingsForm;
     private volatile bool _disposed;
     private bool _shown;
+    private readonly Func<bool, Exception?> _autoStartSync;
 
-    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, SettingsStore store, SynchronizationContext uiContext)
+    /// <param name="autoStartSync">
+    /// 設定保存後に自動起動の登録をそろえる処理（引数: 有効か。戻り値: 失敗時の例外、成功なら null）。
+    /// 省略時は何もしない（テストで実レジストリに触れないため）。常駐時は TrayApplicationContext が実処理を渡す。
+    /// </param>
+    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, SettingsStore store, SynchronizationContext uiContext, Func<bool, Exception?>? autoStartSync = null)
     {
+        _autoStartSync = autoStartSync ?? (_ => null);
         _manager = manager ?? throw new ArgumentNullException(nameof(manager));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -180,9 +186,9 @@ public sealed class TrayIconManager : IDisposable
         _settings = SettingsStore.Normalize(next);
 
         // 自動起動の登録/解除。失敗しても設定は保存済みなので閉じてよい（次回起動時にも設定に合わせて登録し直す）。
-        if (!App.AutoStart.TrySyncCurrentUser(_settings.StartWithWindows, out Exception? autoStartError))
+        if (_autoStartSync(_settings.StartWithWindows) is Exception autoStartError)
         {
-            ShowError($"設定は保存しましたが、自動起動の{(_settings.StartWithWindows ? "登録" : "解除")}に失敗しました。\n{autoStartError?.Message}");
+            ShowError($"設定は保存しましたが、自動起動の{(_settings.StartWithWindows ? "登録" : "解除")}に失敗しました。\n{autoStartError.Message}");
         }
 
         try

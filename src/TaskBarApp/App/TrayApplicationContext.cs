@@ -45,7 +45,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         try
         {
-            _tray = new TrayIconManager(_manager, settings, store, uiContext);
+            _tray = new TrayIconManager(
+                _manager,
+                settings,
+                store,
+                uiContext,
+                enabled => AutoStart.TrySyncCurrentUser(enabled, out Exception? error) ? null : error);
             _tray.ExitRequested += OnExitRequested;
             _tray.Show();
             _manager.Start();

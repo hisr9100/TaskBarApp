@@ -87,6 +87,18 @@ public class AutoStartTests
         Assert.Throws<InvalidOperationException>(() => AutoStart.Sync(true, null, new FakeRunKey()));
     }
 
+    [Theory]
+    [InlineData(@"C:\Apps\TaskBarApp.exe", true)]
+    [InlineData("\"C:\\Apps\\taskbarapp.EXE\"", true)]
+    [InlineData(@"C:\x\testhost.exe", false)]
+    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", false)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    public void IsAppExecutable_OnlyTaskBarAppExe(string? path, bool expected)
+    {
+        Assert.Equal(expected, AutoStart.IsAppExecutable(path));
+    }
+
     [Fact]
     public void Settings_DefaultIsEnabled_AndNormalizeCopies()
     {

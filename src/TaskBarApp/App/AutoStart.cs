@@ -54,12 +54,24 @@ internal static class AutoStart
         return true;
     }
 
+    /// <summary>自動起動に登録してよい実行ファイルか（ファイル名が TaskBarApp.exe）。</summary>
+    internal static bool IsAppExecutable(string? path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && string.Equals(Path.GetFileName(path.Trim().Trim('"')), "TaskBarApp.exe", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>現在のユーザーのレジストリに対して Sync する。失敗はログに残して false を返す。</summary>
     internal static bool TrySyncCurrentUser(bool enabled, out Exception? error)
     {
         error = null;
         try
         {
+            // 念のため、TaskBarApp.exe 以外（テストホストや dotnet.exe など）からは登録しない。解除は行ってよい。
+            if (enabled && !IsAppExecutable(Environment.ProcessPath))
+            {
+                AppLog.Warn($"TaskBarApp.exe 以外から起動されているため、自動起動の登録をスキップしました: {Environment.ProcessPath}");
+                return true;
+            }
+
             bool changed = Sync(enabled, Environment.ProcessPath, new RegistryRunKeyStore());
             if (changed)
             {

@@ -487,14 +487,15 @@ public class SettingsFormTests
     }
 
     [Fact]
-    public void NotifyLowBatteryCheck_Unchecked_BuildResultFalse()
+    public void NotifyLowBatteryCheck_DefaultUnchecked_CheckingSetsTrue()
     {
         RunSta(() =>
         {
             using var form = new SettingsForm(new AppSettings(), Known(), _ => true);
-            Assert.True(form.NotifyLowBatteryCheck.Checked);
-            form.NotifyLowBatteryCheck.Checked = false;
+            Assert.False(form.NotifyLowBatteryCheck.Checked);
             Assert.False(form.BuildResult().NotifyLowBattery);
+            form.NotifyLowBatteryCheck.Checked = true;
+            Assert.True(form.BuildResult().NotifyLowBattery);
         });
     }
 

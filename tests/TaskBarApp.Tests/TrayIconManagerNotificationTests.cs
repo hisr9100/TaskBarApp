@@ -78,7 +78,7 @@ public class TrayIconManagerNotificationTests
             _dir = Path.Combine(Path.GetTempPath(), "TaskBarAppTests_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_dir);
             Manager = new FakeManager();
-            Settings = settings ?? new AppSettings();
+            Settings = settings ?? new AppSettings { NotifyLowBattery = true };
             Tray = new TrayIconManager(Manager, Settings, new SettingsStore(Path.Combine(_dir, "settings.json")), new NoopContext());
             Tray.LowBatteryNotificationSink = (k, t, b) => Calls.Add((k, t, b));
         }
