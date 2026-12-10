@@ -472,6 +472,42 @@ public class SettingsFormTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NotifyLowBatteryCheck_ReflectsInitialSetting(bool value)
+    {
+        RunSta(() =>
+        {
+            using var form = new SettingsForm(new AppSettings { NotifyLowBattery = value }, Known(), _ => true);
+            Assert.Equal("低残量を通知する", form.NotifyLowBatteryCheck.Text);
+            Assert.Equal(value, form.NotifyLowBatteryCheck.Checked);
+            Assert.Equal(value, form.BuildResult().NotifyLowBattery);
+        });
+    }
+
+    [Fact]
+    public void NotifyLowBatteryCheck_Unchecked_BuildResultFalse()
+    {
+        RunSta(() =>
+        {
+            using var form = new SettingsForm(new AppSettings(), Known(), _ => true);
+            Assert.True(form.NotifyLowBatteryCheck.Checked);
+            form.NotifyLowBatteryCheck.Checked = false;
+            Assert.False(form.BuildResult().NotifyLowBattery);
+        });
+    }
+
+    [Fact]
+    public void IntervalUnitLabel_DoesNotMentionRestart()
+    {
+        RunSta(() =>
+        {
+            using var form = new SettingsForm(new AppSettings(), Known(), _ => true);
+            Assert.DoesNotContain("再起動", form.IntervalUnitLabel.Text);
+        });
+    }
+
     [Fact]
     public void SharedIcon_SurvivesFormDispose()
     {

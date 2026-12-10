@@ -22,4 +22,7 @@ public sealed class AppSettings
 
     /// <summary>PnP で値が無い BLE デバイスに GATT を試すか。</summary>
     public bool EnableGattFallback { get; set; } = true;
+
+    /// <summary>表示中の端末の残量が LowBatteryThreshold 以下になったら通知するか。既定 true。</summary>
+    public bool NotifyLowBattery { get; set; } = true;
 }
