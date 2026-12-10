@@ -20,16 +20,28 @@ public class TooltipFormatterTests
         Assert.Equal("Buds\n80%", TooltipFormatter.Format(S("Buds", 80), TimeZoneInfo.Utc));
 
     [Fact]
-    public void Disconnected() =>
-        Assert.Equal("Buds\n未接続", TooltipFormatter.Format(S("Buds", 80, ConnectionState.Disconnected), TimeZoneInfo.Utc));
-
-    [Fact]
     public void NullBattery() =>
         Assert.Equal("Buds\n取得不可", TooltipFormatter.Format(S("Buds", null), TimeZoneInfo.Utc));
 
     [Fact]
-    public void NullState() =>
-        Assert.Equal("TaskBarApp\n対象デバイスなし", TooltipFormatter.Format(null));
+    public void NullState_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => TooltipFormatter.Format(null!));
+
+    [Fact]
+    public void NoDevicesText_FitsMaxLength() =>
+        Assert.True(TooltipFormatter.NoDevicesText.Length <= TooltipFormatter.MaxLength);
+
+    [Fact]
+    public void IconErrorText_FitsMaxLength() =>
+        Assert.True(TooltipFormatter.IconErrorText.Length <= TooltipFormatter.MaxLength);
+
+    [Fact]
+    public void HiddenByUserText_FitsMaxLength_AndDiffersFromNoDevicesText()
+    {
+        Assert.True(TooltipFormatter.HiddenByUserText.Length <= TooltipFormatter.MaxLength);
+        Assert.True(TooltipFormatter.HiddenByUserText.Length <= 63);
+        Assert.NotEqual(TooltipFormatter.NoDevicesText, TooltipFormatter.HiddenByUserText);
+    }
 
     [Fact]
     public void Exactly63_NotTruncated()

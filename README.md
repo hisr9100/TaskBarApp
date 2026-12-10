@@ -2,10 +2,12 @@
 
 Windows 11 のタスクバー通知領域（システムトレイ）に、Bluetooth イヤホン等のバッテリー残量を表示する WinForms 常駐アプリです。
 
-- デバイスごとに 1 つのトレイアイコンを出し、残量（%）を数字で描画します。
-  - 緑: 通常 / 赤: 残量がしきい値（`LowBatteryThreshold`）以下 / 灰色 `--`: 未接続・取得不可
+- 残量が取れたデバイスごとに 1 つのトレイアイコンを出します。未接続と判定された端末と、残量が取れていない端末は出しません（接続状態が不明でも残量が取れていれば表示します）。切断するとそのアイコンは消えます（以前の灰色 `--` 表示は廃止しました）。
+  - アイコンには残量の数字を大きく左上に、`%` を小さく右下に描きます。
+  - 緑: 通常 / 赤: 残量がしきい値（`LowBatteryThreshold`）以下
+- 表示対象が 0 件のときは、アプリアイコンを 1 つだけ出します（ツールチップは「TaskBarApp - 接続中の端末なし」。設定で何も表示しない（`ShowNoDevices: true`）ときは「TaskBarApp - 表示する端末なし（設定で非表示）」）。端末のアイコンを 1 つも作れなかったときも代わりにこのアイコンを出します（ツールチップは「TaskBarApp - アイコンの作成に失敗しました」）。このアイコンからも右クリックメニューを使えます。
 - アイコンにマウスを乗せると、デバイス名・残量・更新時刻をツールチップで表示します。
-- 右クリックメニュー: バージョン表示（グレーアウト）／「設定」（settings.json を開く）／「終了」
+- 右クリックメニュー: バージョン表示（グレーアウト）／「設定」（設定ウィンドウを開く。既に開いていれば前面に出す）／「終了」
 - 定期更新（既定 60 秒）に加え、Bluetooth の接続・切断を検知すると自動で再取得します。
 - 多重起動はできません（2 つ目は何もせずに終了します）。
 
@@ -87,12 +89,33 @@ TaskBarApp --dump  取得時刻: 2026-12-09 15:14:08 +09:00
 
 ## 設定（settings.json）
 
-場所: `%AppData%\TaskBarApp\settings.json`（初回起動時に既定値で作成されます）。トレイメニューの「設定」で開けます。
-**変更はアプリの再起動で反映されます。**
+場所: `%AppData%\TaskBarApp\settings.json`（初回起動時に既定値で作成されます）。
+
+### 設定ウィンドウ
+
+トレイメニューの「設定」で設定ウィンドウを開きます。
+
+- 表示する端末:
+  - 「すべての端末を表示（新しく残量が取れた端末も自動で表示）」
+  - 「選択した端末だけ表示」: 一覧の端末をチェックで選びます。
+- 一覧には、残量が取れたことのある端末が、名前・残量・接続状態つきで並びます。
+- 低残量のしきい値と更新間隔も変更できます。
+- **OK** で settings.json に保存し、トレイへ即時反映します（更新間隔だけは再起動後に反映）。**キャンセル** で変更を破棄します。
+- 新しくチェックした端末は、コロン区切りの BT アドレス（例: `00:11:22:AA:BB:CC`）で保存されます。一覧に出ていない既存の指定（表示名や、今回残量が取れていない端末のアドレス）は保持されます。
+- 端末の選択（表示モードとチェック）を変更しなかった場合は、OK を押しても `TargetDevices` / `ShowNoDevices` は元のまま保存されます（しきい値・更新間隔だけ反映）。一覧が空のときや、指定した端末がまだ一覧に出ていないときも同様です。いったん変更して元の状態に戻した場合も、変更なしとして扱います。
+- 「選択した端末だけ表示」で、開いたときから選択を変更したうえで一覧のチェックが 0 件の状態で OK を押すと、`ShowNoDevices: true` で保存されます（デバイスのアイコンを何も出さず、アプリアイコンだけになります）。このとき一覧に出ていない既存の指定は `TargetDevices` に保持されますが、表示はされません。あとで 1 台以上チェックして OK を押すと、保持された指定とチェックした端末が表示対象になります。
+- 設定ウィンドウを開いている間は端末一覧は更新されません（開き直すと最新になります）。
+- 未接続の端末はトレイに表示されません（一覧には出ます）。
+
+### settings.json を直接編集する場合
+
+settings.json を手で編集した内容は、アプリの再起動後に反映されます。
+なお、設定ウィンドウで OK を押すと、ファイルはウィンドウの内容で上書きされます。settings.json が壊れていて既定値で起動している場合も、OK を押すと既定値をもとにしたウィンドウの内容で上書きされます。
 
 ```json
 {
   "TargetDevices": [ "00:11:22:AA:BB:CC", "EarFun Free 2" ],
+  "ShowNoDevices": false,
   "LowBatteryThreshold": 20,
   "RefreshIntervalSeconds": 60,
   "EnableGattFallback": true
@@ -101,7 +124,8 @@ TaskBarApp --dump  取得時刻: 2026-12-09 15:14:08 +09:00
 
 | 項目 | 既定値 | 説明 |
 | --- | --- | --- |
-| `TargetDevices` | `[]` | 表示するデバイス。BT アドレス（`:` / `-` 区切りの有無・大文字小文字は不問）または表示名の完全一致（大文字小文字は不問）。空なら残量が取れた全デバイスを表示します。 |
+| `TargetDevices` | `[]` | 表示するデバイス。BT アドレス（`:` / `-` 区切りの有無・大文字小文字は不問）または表示名の完全一致（大文字小文字は不問）。`[]`・項目の欠落・`null` のときは、残量が取れた全デバイスを表示します（従来どおり）。 |
+| `ShowNoDevices` | `false` | `true` なら `TargetDevices` に関係なくデバイスのアイコンを何も表示しません。設定ウィンドウで端末の選択を変更し、「選択した端末だけ表示」でチェックが 0 件の状態で OK を押すと `true` で保存されます（`TargetDevices` に一覧にない指定があれば保持されます）。 |
 | `LowBatteryThreshold` | `20` | この値（%）以下でアイコンを赤くします。0〜100 に補正されます。 |
 | `RefreshIntervalSeconds` | `60` | 定期更新の間隔（秒）。10 未満は 10 に補正されます。 |
 | `EnableGattFallback` | `true` | PnP で残量が取れない BLE デバイスに、GATT Battery Service での取得を試みます。 |
@@ -142,14 +166,35 @@ src/TaskBarApp/                      アプリ本体 (net10.0-windows10.0.19041.
     DeviceStateManager.cs            定期更新・接続変化時の再取得、Provider 結果の集約、StatesChanged 通知
     ReadingMerger.cs                 複数 Provider の結果の統合
     DeviceFilter.cs                  TargetDevices による絞り込み
+    TargetSelection.cs               設定ウィンドウの選択ロジック
   Settings/                          AppSettings と SettingsStore（読み書き・値の補正）
   UI/
     TrayIconManager.cs               デバイスごとの NotifyIcon とメニューの管理
     IconRenderer.cs / IconStyle.cs   アイコン画像の描画と配色
     TooltipFormatter.cs              ツールチップ文字列
+    SettingsForm.cs                  設定ウィンドウ
+    AppIcon.cs                       アプリアイコン（埋め込みリソース）の読み込み
+  Resources/app.ico                  アプリアイコン（exe アイコンと埋め込みリソース）
   Diagnostics/AppLog.cs              ログ（%AppData%\TaskBarApp\app.log）
 tests/TaskBarApp.Tests/              xUnit テスト
+assets/icon/                         アプリアイコンの生成スクリプト（build-icon.py）とプレビュー画像
 ```
+
+## アプリアイコン
+
+アプリアイコンは `assets\icon\build-icon.py` で生成しています。リポジトリのルートで次を実行すると再生成できます（Python 3 と Pillow が必要）。
+
+```
+py assets\icon\build-icon.py
+```
+
+出力:
+
+- `src\TaskBarApp\Resources\app.ico`（16/20/24/32/40/48/64/256px のマルチサイズ）
+- `assets\icon\app-icon-256.png`（プレビュー）
+
+`app.ico` は `TaskBarApp.csproj` の `ApplicationIcon`（exe のアイコン）と `EmbeddedResource`（実行時に `UI/AppIcon.cs` で読み込み、表示対象 0 件のトレイアイコン等に使用）で exe に埋め込まれます。
+デザインの詳細は [assets/icon/README.md](assets/icon/README.md) を参照してください。
 
 ## 補足: クラシック Bluetooth の残量の所在
 
@@ -163,8 +208,9 @@ PnpBatteryProvider はこれらのノードを探して値を採用し、`--dump
 
 - 低残量のトースト通知（しきい値を下回った時に 1 回）は未実装です（TODO）。
 - Windows 起動時の自動起動（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）は未実装です（TODO）。必要ならスタートアップフォルダに exe のショートカットを置いてください。
-- settings.json の変更は再起動で反映されます（即時反映は TODO）。
+- 設定ウィンドウでの変更は即時反映されますが、更新間隔（`RefreshIntervalSeconds`）だけは再起動後に反映されます。settings.json を手で編集した場合は再起動が必要です。
+- 設定ウィンドウの端末一覧に出るのは、残量が取れたことのある端末だけです。それ以外の端末を指定したい場合は settings.json に直接書いてください。
 - Logitech（G PRO SUPERLIGHT 等、Lightspeed レシーバー経由の HID++）の残量取得は v1.1 で対応予定です。
 - GATT による取得は BLE 機器で未検証です。
-- 残量はデバイスが Windows に報告した値です。切断中は最後に報告された値が残っていることがあります（アイコンは灰色 `--` 表示）。
+- 残量はデバイスが Windows に報告した値です。アイコンを出すのは残量が取れていて未接続と判定されていないデバイスだけで、切断したデバイスのアイコンは消えます。
 - プロセスを強制終了した場合、トレイにアイコンが残ることがあります（マウスを乗せると消えます）。

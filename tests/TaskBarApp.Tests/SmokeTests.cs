@@ -41,6 +41,7 @@ public class SmokeTests
         Assert.NotNull(s.TargetDevices);
         Assert.Empty(s.TargetDevices);
         Assert.True(s.EnableGattFallback);
+        Assert.False(s.ShowNoDevices);
     }
 
     [Fact]
@@ -57,7 +58,7 @@ public class SmokeTests
         var states = new List<DeviceState>
         {
             new("001122AABBCC", "Mouse", 50, ConnectionState.Connected, DateTimeOffset.UtcNow, "PnP"),
-            new("B00CE23491C9", "Keyboard", null, ConnectionState.Disconnected, null, null),
+            new("112233445566", "Keyboard", null, ConnectionState.Disconnected, null, null),
         };
 
         var args = new DeviceStatesChangedEventArgs(states);

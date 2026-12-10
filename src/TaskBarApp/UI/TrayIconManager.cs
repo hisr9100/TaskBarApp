@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using TaskBarApp.Core;
 using TaskBarApp.Diagnostics;
@@ -10,23 +9,24 @@ namespace TaskBarApp.UI;
 /// <summary>デバイスごとの通知領域アイコンを管理する。UI スレッド専用（StatesChanged は任意スレッドから受ける）。</summary>
 public sealed class TrayIconManager : IDisposable
 {
-    private const string PlaceholderId = "__placeholder__";
+    private const string PlaceholderId = "__app__";
 
     private readonly IDeviceStateManager _manager;
-    private readonly AppSettings _settings;
-    private readonly string _settingsFilePath;
+    private readonly SettingsStore _store;
     private readonly SynchronizationContext _ui;
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly ContextMenuStrip _menu;
 
+    private AppSettings _settings;
+    private SettingsForm? _settingsForm;
     private volatile bool _disposed;
     private bool _shown;
 
-    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, string settingsFilePath, SynchronizationContext uiContext)
+    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, SettingsStore store, SynchronizationContext uiContext)
     {
         _manager = manager ?? throw new ArgumentNullException(nameof(manager));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _settingsFilePath = settingsFilePath ?? throw new ArgumentNullException(nameof(settingsFilePath));
+        _store = store ?? throw new ArgumentNullException(nameof(store));
         _ui = uiContext ?? throw new ArgumentNullException(nameof(uiContext));
         _menu = BuildMenu();
     }
@@ -45,18 +45,7 @@ public sealed class TrayIconManager : IDisposable
 
         _shown = true;
 
-        IReadOnlyList<DeviceState> snapshot;
-        try
-        {
-            snapshot = _manager.GetSnapshot();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("スナップショットの取得に失敗しました。", ex);
-            snapshot = Array.Empty<DeviceState>();
-        }
-
-        Apply(snapshot);
+        Apply(SafeGetSnapshot());
         _manager.StatesChanged += OnStatesChanged;
     }
 
@@ -70,6 +59,25 @@ public sealed class TrayIconManager : IDisposable
         _disposed = true;
 
         _manager.StatesChanged -= OnStatesChanged;
+
+        SettingsForm? form = _settingsForm;
+        _settingsForm = null;
+        if (form is not null)
+        {
+            try
+            {
+                if (!form.IsDisposed)
+                {
+                    form.Close();
+                }
+
+                form.Dispose();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("設定ウィンドウの破棄に失敗しました。", ex);
+            }
+        }
 
         foreach (Entry entry in _entries.Values)
         {
@@ -100,23 +108,86 @@ public sealed class TrayIconManager : IDisposable
     {
         try
         {
-            Process.Start(new ProcessStartInfo(_settingsFilePath) { UseShellExecute = true })?.Dispose();
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            SettingsForm? existing = _settingsForm;
+            if (existing is not null && !existing.IsDisposed)
+            {
+                if (existing.WindowState == FormWindowState.Minimized)
+                {
+                    existing.WindowState = FormWindowState.Normal;
+                }
+
+                existing.Show();
+                existing.Activate();
+                existing.BringToFront();
+                return;
+            }
+
+            var form = new SettingsForm(_settings, _manager.GetKnownDevices(), SaveSettings);
+            form.FormClosed += (_, _) =>
+            {
+                if (ReferenceEquals(_settingsForm, form))
+                {
+                    _settingsForm = null;
+                }
+            };
+            _settingsForm = form;
+            form.Show();
+            form.Activate();
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"設定ファイルを既定のアプリで開けませんでした: {_settingsFilePath}", ex);
+            AppLog.Error("設定ウィンドウを開けませんでした。", ex);
+            ShowError($"設定ウィンドウを開けませんでした。\n{ex.Message}");
         }
+    }
+
+    /// <summary>設定ウィンドウの OK から呼ばれる。保存に成功したら即時反映して true。</summary>
+    private bool SaveSettings(AppSettings next)
+    {
+        try
+        {
+            _store.Save(next);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"設定の保存に失敗しました: {_store.FilePath}", ex);
+            ShowError($"設定の保存に失敗しました。\n{ex.Message}");
+            return false;
+        }
+
+        // 保存済みの内容を先に手元の設定にしておく（反映で失敗しても、次に開く設定ウィンドウはファイルと一致する）。
+        _settings = SettingsStore.Normalize(next);
 
         try
         {
-            var psi = new ProcessStartInfo("notepad.exe") { UseShellExecute = true };
-            psi.ArgumentList.Add(_settingsFilePath);
-            Process.Start(psi)?.Dispose();
+            // ApplySettings は同期的に StatesChanged を発火し、OnStatesChanged が ApplyLatest を Post する。
+            // 下の Apply と二重になるが、どちらもその時点の最新スナップショットを描くので同じ結果に収束する。
+            _manager.ApplySettings(next);
+            Apply(SafeGetSnapshot());
         }
         catch (Exception ex)
         {
-            AppLog.Error($"設定ファイルをメモ帳で開けませんでした: {_settingsFilePath}", ex);
+            AppLog.Error("保存した設定の反映に失敗しました。", ex);
+            ShowError($"設定は保存しましたが、表示への反映に失敗しました。アプリを再起動してください。\n{ex.Message}");
+        }
+
+        return true;
+    }
+
+    private static void ShowError(string message)
+    {
+        try
+        {
+            MessageBox.Show(message, "TaskBarApp", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("エラーメッセージの表示に失敗しました。", ex);
         }
     }
 
@@ -127,8 +198,34 @@ public sealed class TrayIconManager : IDisposable
             return;
         }
 
-        IReadOnlyList<DeviceState> states = e.States;
-        _ui.Post(_ => Apply(states), null);
+        // e.States は使わない。バックグラウンドの通知と ApplySettings の順序が入れ替わると
+        // 古い設定で絞ったスナップショットで上書きしてしまうため、UI スレッドで実行する時点の最新を描く。
+        _ui.Post(_ => ApplyLatest(), null);
+    }
+
+    /// <summary>UI スレッドでのみ呼ぶ。その時点の最新スナップショットで更新する。Dispose 後は何もしない。</summary>
+    private void ApplyLatest()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Apply(SafeGetSnapshot());
+    }
+
+    /// <summary>GetSnapshot の例外はログに記録して空として扱う。</summary>
+    private IReadOnlyList<DeviceState> SafeGetSnapshot()
+    {
+        try
+        {
+            return _manager.GetSnapshot() ?? Array.Empty<DeviceState>();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("スナップショットの取得に失敗しました。", ex);
+            return Array.Empty<DeviceState>();
+        }
     }
 
     /// <summary>UI スレッドでのみ呼ぶ。</summary>
@@ -170,76 +267,170 @@ public sealed class TrayIconManager : IDisposable
             targets.Add((PlaceholderId, null));
         }
 
+        bool placeholderOnly = targets.Count == 1 && targets[0].State is null;
+        string placeholderText = _settings.ShowNoDevices ? TooltipFormatter.HiddenByUserText : TooltipFormatter.NoDevicesText;
+
         var keep = new HashSet<string>(targets.Select(t => t.Id), StringComparer.Ordinal);
 
-        // 消えたデバイス（placeholder を含む）を先に除去。
-        foreach (string id in _entries.Keys.Where(id => !keep.Contains(id)).ToList())
-        {
-            DisposeEntry(_entries[id]);
-            _entries.Remove(id);
-        }
-
-        // 追加・更新（表示順）。
+        // 追加・更新（表示順）を先に行い、新しいアイコンを出してから古いもの（placeholder を含む）を消す。
+        // こうすることで、切り替えの途中や作成失敗時にトレイのアイコンが 0 個になることを防ぐ。
+        Exception? firstError = null;
         foreach ((string id, DeviceState? state) in targets)
         {
-            IconAppearance appearance = IconStyle.Get(state, threshold);
-            string text = TooltipFormatter.Format(state);
-
-            if (_entries.TryGetValue(id, out Entry? entry))
+            try
             {
-                if (entry.Appearance != appearance)
+                if (state is null)
                 {
-                    Icon newIcon = IconRenderer.Create(appearance, sizePx, out IntPtr newHIcon);
-                    Icon oldIcon = entry.Icon;
-                    IntPtr oldHIcon = entry.HIcon;
-
-                    try
-                    {
-                        entry.NotifyIcon.Icon = newIcon;
-                    }
-                    catch
-                    {
-                        // 差し替えに失敗したら新しいアイコンを破棄し、古いアイコンを使い続ける。
-                        newIcon.Dispose();
-                        IconRenderer.Destroy(newHIcon);
-                        throw;
-                    }
-
-                    oldIcon.Dispose();
-                    IconRenderer.Destroy(oldHIcon);
-
-                    entry.Icon = newIcon;
-                    entry.HIcon = newHIcon;
-                    entry.Appearance = appearance;
+                    UpsertPlaceholder(id, sizePx, placeholderText);
                 }
-
-                entry.NotifyIcon.Text = text;
+                else
+                {
+                    UpsertDevice(id, state, threshold, sizePx);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                Icon icon = IconRenderer.Create(appearance, sizePx, out IntPtr hIcon);
-                NotifyIcon? notifyIcon = null;
+                firstError ??= ex;
+            }
+        }
+
+        // 表示対象のアイコンが 1 つも出せなかったら、placeholder を代わりに出して残す。
+        // 既存の placeholder を残す場合もツールチップは必ず更新する（端末アイコンの代わりならエラー用の文言）。
+        if (!targets.Any(t => _entries.ContainsKey(t.Id)))
+        {
+            try
+            {
+                UpsertPlaceholder(PlaceholderId, sizePx, placeholderOnly ? placeholderText : TooltipFormatter.IconErrorText);
+            }
+            catch (Exception ex)
+            {
+                firstError ??= ex;
+            }
+
+            keep.Add(PlaceholderId);
+        }
+
+        // 消えたデバイス（placeholder を含む）を除去。ただし全部消えてしまう場合は古いアイコンを残す。
+        List<string> stale = _entries.Keys.Where(id => !keep.Contains(id)).ToList();
+        if (stale.Count < _entries.Count)
+        {
+            foreach (string id in stale)
+            {
+                DisposeEntry(_entries[id]);
+                _entries.Remove(id);
+            }
+        }
+
+        if (firstError is not null)
+        {
+            AppLog.Error("トレイアイコンの作成・更新に失敗しました。", firstError);
+        }
+    }
+
+    /// <summary>表示対象 0 件時（または端末アイコンを作れなかったとき）のアプリアイコン（共有インスタンス。破棄しない）。既にあればツールチップだけ更新する。</summary>
+    private void UpsertPlaceholder(string id, int sizePx, string text)
+    {
+        if (_entries.TryGetValue(id, out Entry? entry))
+        {
+            entry.NotifyIcon.Text = text;
+            return;
+        }
+
+        Icon icon;
+        try
+        {
+            icon = AppIcon.GetShared(sizePx);
+        }
+        catch (Exception ex)
+        {
+            // 埋め込みアイコンが読めなくてもトレイから操作できるよう、システムのアイコンで代用する（共有なので破棄しない）。
+            AppLog.Warn("アプリアイコンの読み込みに失敗したため、既定のアイコンを使います。", ex);
+            icon = SystemIcons.Application;
+        }
+
+        NotifyIcon? notifyIcon = null;
+        try
+        {
+            notifyIcon = new NotifyIcon
+            {
+                Icon = icon,
+                Text = text,
+                ContextMenuStrip = _menu,
+            };
+            notifyIcon.Visible = true;
+        }
+        catch
+        {
+            notifyIcon?.Dispose();
+            throw;
+        }
+
+        _entries[id] = new Entry(notifyIcon, icon, IntPtr.Zero, null, ownsIcon: false);
+    }
+
+    private void UpsertDevice(string id, DeviceState state, int threshold, int sizePx)
+    {
+        IconAppearance appearance = IconStyle.Get(state.BatteryPercent ?? 0, threshold);
+        string text = TooltipFormatter.Format(state);
+
+        if (_entries.TryGetValue(id, out Entry? entry))
+        {
+            if (entry.Appearance != appearance)
+            {
+                Icon newIcon = IconRenderer.Create(appearance, sizePx, out IntPtr newHIcon);
+                Icon oldIcon = entry.Icon;
+                IntPtr oldHIcon = entry.HIcon;
+                bool oldOwned = entry.OwnsIcon;
+
                 try
                 {
-                    notifyIcon = new NotifyIcon
-                    {
-                        Icon = icon,
-                        Text = text,
-                        ContextMenuStrip = _menu,
-                    };
-                    notifyIcon.Visible = true;
+                    entry.NotifyIcon.Icon = newIcon;
                 }
                 catch
                 {
-                    notifyIcon?.Dispose();
-                    icon.Dispose();
-                    IconRenderer.Destroy(hIcon);
+                    // 差し替えに失敗したら新しいアイコンを破棄し、古いアイコンを使い続ける。
+                    newIcon.Dispose();
+                    IconRenderer.Destroy(newHIcon);
                     throw;
                 }
 
-                _entries[id] = new Entry(notifyIcon, icon, hIcon, appearance);
+                if (oldOwned)
+                {
+                    oldIcon.Dispose();
+                    IconRenderer.Destroy(oldHIcon);
+                }
+
+                entry.Icon = newIcon;
+                entry.HIcon = newHIcon;
+                entry.Appearance = appearance;
+                entry.OwnsIcon = true;
             }
+
+            entry.NotifyIcon.Text = text;
+            return;
         }
+
+        Icon icon = IconRenderer.Create(appearance, sizePx, out IntPtr hIcon);
+        NotifyIcon? notifyIcon = null;
+        try
+        {
+            notifyIcon = new NotifyIcon
+            {
+                Icon = icon,
+                Text = text,
+                ContextMenuStrip = _menu,
+            };
+            notifyIcon.Visible = true;
+        }
+        catch
+        {
+            notifyIcon?.Dispose();
+            icon.Dispose();
+            IconRenderer.Destroy(hIcon);
+            throw;
+        }
+
+        _entries[id] = new Entry(notifyIcon, icon, hIcon, appearance, ownsIcon: true);
     }
 
     private static void DisposeEntry(Entry entry)
@@ -254,19 +445,25 @@ public sealed class TrayIconManager : IDisposable
             AppLog.Warn("NotifyIcon の破棄に失敗しました。", ex);
         }
 
-        entry.Icon.Dispose();
-        IconRenderer.Destroy(entry.HIcon);
+        // 共有アイコン（AppIcon.GetShared）は破棄しない。
+        if (entry.OwnsIcon)
+        {
+            entry.Icon.Dispose();
+            IconRenderer.Destroy(entry.HIcon);
+        }
+
         entry.HIcon = IntPtr.Zero;
     }
 
     private sealed class Entry
     {
-        public Entry(NotifyIcon notifyIcon, Icon icon, IntPtr hIcon, IconAppearance appearance)
+        public Entry(NotifyIcon notifyIcon, Icon icon, IntPtr hIcon, IconAppearance? appearance, bool ownsIcon)
         {
             NotifyIcon = notifyIcon;
             Icon = icon;
             HIcon = hIcon;
             Appearance = appearance;
+            OwnsIcon = ownsIcon;
         }
 
         public NotifyIcon NotifyIcon { get; }
@@ -275,6 +472,10 @@ public sealed class TrayIconManager : IDisposable
 
         public IntPtr HIcon { get; set; }
 
-        public IconAppearance Appearance { get; set; }
+        /// <summary>端末アイコンの見た目。アプリアイコン（0 件時）は null。</summary>
+        public IconAppearance? Appearance { get; set; }
+
+        /// <summary>Icon / HIcon をこの Entry が所有し、破棄する責任があるか。</summary>
+        public bool OwnsIcon { get; set; }
     }
 }

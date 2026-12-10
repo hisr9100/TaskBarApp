@@ -91,7 +91,7 @@ public sealed class SettingsStore
 
     /// <summary>
     /// しきい値を 0..100 に、更新間隔を MinRefreshIntervalSeconds..MaxRefreshIntervalSeconds に補正し、
-    /// TargetDevices の null/空白要素を除去した新しいインスタンスを返す。
+    /// TargetDevices の null/空白要素を除去した新しいインスタンスを返す（ShowNoDevices 等はそのままコピー）。
     /// </summary>
     public static AppSettings Normalize(AppSettings s)
     {
@@ -104,6 +104,7 @@ public sealed class SettingsStore
         return new AppSettings
         {
             TargetDevices = targets,
+            ShowNoDevices = s.ShowNoDevices,
             LowBatteryThreshold = Math.Clamp(s.LowBatteryThreshold, 0, 100),
             RefreshIntervalSeconds = Math.Clamp(s.RefreshIntervalSeconds, AppSettings.MinRefreshIntervalSeconds, MaxRefreshIntervalSeconds),
             EnableGattFallback = s.EnableGattFallback,

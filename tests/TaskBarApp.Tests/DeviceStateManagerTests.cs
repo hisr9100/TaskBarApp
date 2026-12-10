@@ -137,7 +137,8 @@ public class DeviceStateManagerTests
         cs.Raise(new DeviceChangedEventArgs(Mouse, "Mouse", ConnectionState.Disconnected, DeviceChangeKind.Updated));
 
         Assert.Equal(1, count);
-        Assert.Equal(ConnectionState.Disconnected, m.GetSnapshot().Single().Connection);
+        Assert.Equal(ConnectionState.Disconnected, m.GetKnownDevices().Single().Connection);
+        Assert.Empty(m.GetSnapshot());
     }
 
     [Fact]
@@ -149,7 +150,8 @@ public class DeviceStateManagerTests
 
         cs.Raise(new DeviceChangedEventArgs(Mouse, null, ConnectionState.Unknown, DeviceChangeKind.Removed));
 
-        Assert.Equal(ConnectionState.Disconnected, m.GetSnapshot().Single().Connection);
+        Assert.Equal(ConnectionState.Disconnected, m.GetKnownDevices().Single().Connection);
+        Assert.Empty(m.GetSnapshot());
     }
 
     [Fact]
@@ -261,7 +263,8 @@ public class DeviceStateManagerTests
         await m.RefreshNowAsync();
 
         cs.Raise(Ev(ConnectionState.Disconnected));
-        Assert.Equal(ConnectionState.Disconnected, m.GetSnapshot().Single().Connection);
+        Assert.Equal(ConnectionState.Disconnected, m.GetKnownDevices().Single().Connection);
+        Assert.Empty(m.GetSnapshot());
 
         await m.RefreshNowAsync();
         Assert.Equal(ConnectionState.Connected, m.GetSnapshot().Single().Connection);
@@ -324,7 +327,8 @@ public class DeviceStateManagerTests
         cs.Raise(Ev(ConnectionState.Disconnected));
         await m.RefreshNowAsync();
 
-        Assert.Equal(ConnectionState.Disconnected, m.GetSnapshot().Single().Connection);
+        Assert.Equal(ConnectionState.Disconnected, m.GetKnownDevices().Single().Connection);
+        Assert.Empty(m.GetSnapshot());
     }
 
     [Fact]
@@ -340,7 +344,8 @@ public class DeviceStateManagerTests
 
         await m.RefreshNowAsync();
 
-        Assert.Equal(ConnectionState.Disconnected, m.GetSnapshot().Single().Connection);
+        Assert.Equal(ConnectionState.Disconnected, m.GetKnownDevices().Single().Connection);
+        Assert.Empty(m.GetSnapshot());
     }
 
     [Fact]
@@ -399,4 +404,90 @@ public class DeviceStateManagerTests
     [InlineData(int.MaxValue, 86400)]
     public void ClampRefreshIntervalSeconds_Clamps(int input, int expected)
         => Assert.Equal(expected, DeviceStateManager.ClampRefreshIntervalSeconds(input));
+
+    [Fact]
+    public async Task ApplySettings_ShowNoDevices_RaisesAndEmptiesSnapshot_ThenRestores()
+    {
+        using var m = Make(new IBatteryProvider[] { P("PnP", R(Mouse, "Mouse", 80)) });
+        await m.RefreshNowAsync();
+        var events = new List<IReadOnlyList<DeviceState>>();
+        m.StatesChanged += (_, e) => events.Add(e.States);
+
+        m.ApplySettings(new AppSettings { ShowNoDevices = true });
+        Assert.Single(events);
+        Assert.Empty(events[0]);
+        Assert.Empty(m.GetSnapshot());
+
+        m.ApplySettings(new AppSettings { ShowNoDevices = false });
+        Assert.Equal(2, events.Count);
+        Assert.Single(events[1]);
+        Assert.Single(m.GetSnapshot());
+    }
+
+    [Fact]
+    public async Task ApplySettings_NoChange_DoesNotRaise()
+    {
+        using var m = Make(new IBatteryProvider[] { P("PnP", R(Mouse, "Mouse", 80)) });
+        await m.RefreshNowAsync();
+        int count = 0;
+        m.StatesChanged += (_, _) => count++;
+        m.ApplySettings(new AppSettings());
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public async Task ApplySettings_MutatingPassedInstanceLater_HasNoEffect()
+    {
+        using var m = Make(new IBatteryProvider[] { P("PnP", R(Mouse, "Mouse", 80)) });
+        await m.RefreshNowAsync();
+        var s = new AppSettings();
+        m.ApplySettings(s);
+        s.ShowNoDevices = true;
+        s.TargetDevices.Add("Nope");
+        Assert.Single(m.GetSnapshot());
+    }
+
+    [Fact]
+    public void ApplySettings_Null_Throws()
+    {
+        using var m = Make(Array.Empty<IBatteryProvider>());
+        Assert.Throws<ArgumentNullException>(() => m.ApplySettings(null!));
+    }
+
+    [Fact]
+    public async Task ApplySettings_ChangingTargets_ChangesFiltering()
+    {
+        const string Kbd = "112233445566";
+        using var m = Make(new IBatteryProvider[] { P("PnP", R(Mouse, "Mouse", 80), R(Kbd, "Kbd", 70)) });
+        await m.RefreshNowAsync();
+        Assert.Equal(2, m.GetSnapshot().Count);
+
+        m.ApplySettings(new AppSettings { TargetDevices = new List<string> { "kbd" } });
+        Assert.Equal(Kbd, Assert.Single(m.GetSnapshot()).DeviceId);
+
+        m.ApplySettings(new AppSettings { TargetDevices = new List<string> { "00:11:22:AA:BB:CC" } });
+        Assert.Equal(Mouse, Assert.Single(m.GetSnapshot()).DeviceId);
+    }
+
+    [Fact]
+    public async Task GetKnownDevices_IncludesDisconnected_SortedByNameIgnoringCase_ExcludesNoReading()
+    {
+        using var m = Make(new IBatteryProvider[]
+        {
+            P("PnP",
+                R("000000000001", "zebra", 10),
+                R("000000000002", "Apple", 20, ConnectionState.Disconnected),
+                R("000000000003", "banana", 30)),
+        });
+        await m.RefreshNowAsync();
+        Assert.Equal(new[] { "Apple", "banana", "zebra" }, m.GetKnownDevices().Select(d => d.Name).ToArray());
+        Assert.Equal(2, m.GetSnapshot().Count);
+    }
+
+    [Fact]
+    public void GetKnownDevices_BeforeAnyReading_IsEmpty()
+    {
+        using var m = Make(Array.Empty<IBatteryProvider>());
+        Assert.Empty(m.GetKnownDevices());
+    }
 }

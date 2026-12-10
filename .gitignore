@@ -432,6 +432,8 @@ test-results/
 
 # Icon must end with two \r
 Icon
+# Windows では大文字小文字を区別しないため上の Icon が assets/icon に一致する。除外を解除する。
+!assets/icon/
 
 
 # Thumbnails

@@ -9,22 +9,24 @@ public static class TooltipFormatter
     /// <summary>ツールチップの最大文字数（UTF-16 単位）。</summary>
     public const int MaxLength = 63;
 
+    /// <summary>表示対象の端末がないとき（placeholder アイコン）のツールチップ。</summary>
+    public const string NoDevicesText = "TaskBarApp - 接続中の端末なし";
+
+    /// <summary>ShowNoDevices（設定で何も表示しない）のときの placeholder アイコンのツールチップ。</summary>
+    public const string HiddenByUserText = "TaskBarApp - 表示する端末なし（設定で非表示）";
+
+    /// <summary>表示対象の端末アイコンが 1 つも作れず、代わりに placeholder アイコンを出しているときのツールチップ。</summary>
+    public const string IconErrorText = "TaskBarApp - アイコンの作成に失敗しました";
+
     private const string Ellipsis = "…";
 
     /// <summary>状態からツールチップ文字列を作る。timeZone が null ならローカル時刻。</summary>
-    public static string Format(DeviceState? state, TimeZoneInfo? timeZone = null)
+    public static string Format(DeviceState state, TimeZoneInfo? timeZone = null)
     {
-        if (state is null)
-        {
-            return "TaskBarApp\n対象デバイスなし";
-        }
+        ArgumentNullException.ThrowIfNull(state);
 
         string detail;
-        if (state.Connection == ConnectionState.Disconnected)
-        {
-            detail = "未接続";
-        }
-        else if (state.BatteryPercent is null)
+        if (state.BatteryPercent is null)
         {
             detail = "取得不可";
         }

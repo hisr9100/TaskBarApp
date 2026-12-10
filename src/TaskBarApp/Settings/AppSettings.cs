@@ -9,9 +9,12 @@ public sealed class AppSettings
 
     /// <summary>
     /// 表示対象。BT アドレス（区切り有無・大小不問）または表示名の完全一致（大小不問）。
-    /// 空なら残量が取れた全デバイス。
+    /// null/空なら残量が取れた全デバイス（ShowNoDevices が false のとき）。
     /// </summary>
     public List<string> TargetDevices { get; set; } = new();
+
+    /// <summary>true なら TargetDevices に関係なく何も表示しない。既定 false。</summary>
+    public bool ShowNoDevices { get; set; }
 
     public int LowBatteryThreshold { get; set; } = DefaultLowBatteryThreshold;
 

@@ -1,13 +1,9 @@
-using TaskBarApp.Models;
 using TaskBarApp.UI;
 
 namespace TaskBarApp.Tests;
 
 public class IconStyleTests
 {
-    private static DeviceState S(int? pct, ConnectionState c = ConnectionState.Connected) =>
-        new("001122AABBCC", "Buds", pct, c, null, "PnP");
-
     [Theory]
     [InlineData(20, "20", IconColorKind.Low)]
     [InlineData(21, "21", IconColorKind.Normal)]
@@ -15,49 +11,30 @@ public class IconStyleTests
     [InlineData(100, "100", IconColorKind.Normal)]
     [InlineData(-5, "0", IconColorKind.Low)]
     [InlineData(150, "100", IconColorKind.Normal)]
-    public void Get_Connected(int pct, string text, IconColorKind kind)
+    public void Get_Boundaries(int pct, string text, IconColorKind kind)
     {
-        var a = IconStyle.Get(S(pct), 20);
+        var a = IconStyle.Get(pct, 20);
         Assert.Equal(text, a.Text);
         Assert.Equal(kind, a.Kind);
     }
 
     [Fact]
-    public void Get_NullBattery_Unavailable()
+    public void Get_Middle_IsNormal()
     {
-        var a = IconStyle.Get(S(null), 20);
-        Assert.Equal("--", a.Text);
-        Assert.Equal(IconColorKind.Unavailable, a.Kind);
-    }
-
-    [Fact]
-    public void Get_Disconnected_Unavailable()
-    {
-        var a = IconStyle.Get(S(50, ConnectionState.Disconnected), 20);
-        Assert.Equal("--", a.Text);
-        Assert.Equal(IconColorKind.Unavailable, a.Kind);
-    }
-
-    [Fact]
-    public void Get_UnknownWithBattery_ShowsBattery()
-    {
-        var a = IconStyle.Get(S(50, ConnectionState.Unknown), 20);
+        var a = IconStyle.Get(50, 20);
         Assert.Equal("50", a.Text);
         Assert.Equal(IconColorKind.Normal, a.Kind);
     }
 
     [Fact]
-    public void Get_NullState_Unavailable()
+    public void Get_TextHasNoPercentSign()
     {
-        var a = IconStyle.Get(null, 20);
-        Assert.Equal("--", a.Text);
-        Assert.Equal(IconColorKind.Unavailable, a.Kind);
+        Assert.DoesNotContain("%", IconStyle.Get(77, 20).Text);
     }
 
     [Theory]
     [InlineData(IconColorKind.Normal, 0x2E, 0x7D, 0x32)]
     [InlineData(IconColorKind.Low, 0xD1, 0x34, 0x38)]
-    [InlineData(IconColorKind.Unavailable, 0x80, 0x80, 0x80)]
     public void Colors(IconColorKind kind, int r, int g, int b)
     {
         var bg = IconStyle.GetBackground(kind);

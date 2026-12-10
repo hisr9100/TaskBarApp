@@ -68,10 +68,75 @@ public class DeviceFilterTests
     }
 
     [Fact]
-    public void Targets_IncludeDevicesWithoutLastUpdated()
+    public void Targets_ExcludeDevicesWithoutBattery()
     {
+        // 新仕様: 指定されていても残量が無い端末はトレイに出さない。
         var all = new[] { D("000000000001", "Off", hasUpdate: false) };
         var result = DeviceFilter.Apply(all, new List<string> { "Off" });
-        Assert.Single(result);
+        Assert.Empty(result);
     }
+
+    private static DeviceState S(string id, string name, int? pct, ConnectionState c)
+        => new(id, name, pct, c, T, "PnP");
+
+    [Fact]
+    public void Apply_ExcludesDisconnected_EvenWithBattery()
+    {
+        var all = new[] { S("000000000001", "Off", 50, ConnectionState.Disconnected), S("000000000002", "On", 50, ConnectionState.Connected) };
+        Assert.Equal("On", Assert.Single(DeviceFilter.Apply(all, new List<string>())).Name);
+        Assert.Equal("On", Assert.Single(DeviceFilter.Apply(all, new List<string> { "Off", "On" })).Name);
+    }
+
+    [Fact]
+    public void Apply_ExcludesConnectedWithoutBattery()
+    {
+        var all = new[] { S("000000000001", "NoBat", null, ConnectionState.Connected) };
+        Assert.Empty(DeviceFilter.Apply(all, new List<string>()));
+        Assert.Empty(DeviceFilter.Apply(all, new List<string> { "NoBat" }));
+    }
+
+    [Fact]
+    public void Apply_IncludesUnknownConnectionWithBattery()
+    {
+        var all = new[] { S("000000000001", "Unk", 40, ConnectionState.Unknown) };
+        Assert.Single(DeviceFilter.Apply(all, new List<string>()));
+        Assert.True(DeviceFilter.IsDisplayable(all[0]));
+    }
+
+    [Fact]
+    public void Apply_ShowNoDevices_ReturnsEmpty()
+    {
+        var all = new[] { D("001122AABBCC", "Mouse") };
+        Assert.Empty(DeviceFilter.Apply(all, new List<string>(), showNoDevices: true));
+        Assert.Empty(DeviceFilter.Apply(all, null, showNoDevices: true));
+        Assert.Empty(DeviceFilter.Apply(all, new List<string> { "Mouse" }, showNoDevices: true));
+    }
+
+    [Theory]
+    [InlineData("001122AABBCC")]
+    [InlineData("00:11:22:AA:BB:CC")]
+    [InlineData("00-11-22-aa-bb-cc")]
+    [InlineData("001122aabbcc")]
+    [InlineData("  00:11:22:aa:bb:cc  ")]
+    public void Matches_AddressFormats_True(string target)
+        => Assert.True(DeviceFilter.Matches(D("001122AABBCC", "Mouse"), target));
+
+    [Theory]
+    [InlineData("mouse")]
+    [InlineData("MOUSE")]
+    [InlineData(" Mouse ")]
+    public void Matches_NameIgnoringCase_True(string target)
+        => Assert.True(DeviceFilter.Matches(D("001122AABBCC", "Mouse"), target));
+
+    [Fact]
+    public void Matches_DeviceId_True()
+        => Assert.True(DeviceFilter.Matches(D("BLE-DEVICE-1", "Pad"), "ble-device-1"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Mou")]
+    [InlineData("112233445566")]
+    public void Matches_BlankOrNonMatching_False(string target)
+        => Assert.False(DeviceFilter.Matches(D("001122AABBCC", "Mouse"), target));
 }

@@ -6,12 +6,47 @@ namespace TaskBarApp.Core;
 public static class DeviceFilter
 {
     /// <summary>
-    /// 対象リストが空なら、このセッションで一度でも残量が取れたデバイスを名前順（大小無視）で返す。
-    /// 指定があれば、アドレス（正規化して比較）または名前（大小無視の完全一致）で照合し、設定の並び順で返す。
+    /// target（BT アドレス・表示名・DeviceId のいずれか）が device に一致するか。
+    /// アドレスは正規化して比較し、名前と DeviceId は大小無視の完全一致。target が空白なら false。
     /// </summary>
-    public static IReadOnlyList<DeviceState> Apply(IEnumerable<DeviceState> all, IReadOnlyList<string> targetDevices)
+    public static bool Matches(DeviceState device, string target)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+
+        string trimmed = target.Trim();
+        string? address = TryNormalizeAddress(trimmed);
+
+        return (address is not null && string.Equals(TryNormalizeAddress(device.DeviceId), address, StringComparison.Ordinal))
+            || string.Equals(device.Name, trimmed, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(device.DeviceId, trimmed, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>トレイに表示できる状態か（残量があり、未接続でない）。接続状態が不明でも残量があれば表示する。</summary>
+    public static bool IsDisplayable(DeviceState device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return device.BatteryPercent is not null && device.Connection != ConnectionState.Disconnected;
+    }
+
+    /// <summary>
+    /// showNoDevices が true なら空を返す。
+    /// 対象リストが null/空なら、このセッションで一度でも残量が取れたデバイスを名前順（大小無視）で返す。
+    /// 指定があれば <see cref="Matches"/> で照合し、設定の並び順で返す。
+    /// いずれも最後に <see cref="IsDisplayable"/> を満たすものだけに絞る。
+    /// </summary>
+    public static IReadOnlyList<DeviceState> Apply(IEnumerable<DeviceState> all, IReadOnlyList<string>? targetDevices, bool showNoDevices = false)
     {
         ArgumentNullException.ThrowIfNull(all);
+
+        if (showNoDevices)
+        {
+            return Array.Empty<DeviceState>();
+        }
 
         List<DeviceState> devices = all.Where(d => d is not null).ToList();
 
@@ -19,6 +54,7 @@ public static class DeviceFilter
         {
             return devices
                 .Where(d => d.LastUpdated is not null)
+                .Where(IsDisplayable)
                 .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(d => d.DeviceId, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -34,13 +70,8 @@ public static class DeviceFilter
                 continue;
             }
 
-            string trimmed = target.Trim();
-            string? address = TryNormalizeAddress(trimmed);
-
             IEnumerable<DeviceState> matches = devices
-                .Where(d =>
-                    (address is not null && string.Equals(TryNormalizeAddress(d.DeviceId), address, StringComparison.Ordinal))
-                    || string.Equals(d.Name, trimmed, StringComparison.OrdinalIgnoreCase))
+                .Where(d => Matches(d, target))
                 .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(d => d.DeviceId, StringComparer.OrdinalIgnoreCase);
 
@@ -53,11 +84,11 @@ public static class DeviceFilter
             }
         }
 
-        return result;
+        return result.Where(IsDisplayable).ToList();
     }
 
     /// <summary>':' と '-' を除去して大文字化し、12 桁 hex なら返す。それ以外は null。</summary>
-    private static string? TryNormalizeAddress(string? value)
+    internal static string? TryNormalizeAddress(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

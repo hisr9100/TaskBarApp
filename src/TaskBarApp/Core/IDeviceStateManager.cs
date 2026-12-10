@@ -1,4 +1,5 @@
 using TaskBarApp.Models;
+using TaskBarApp.Settings;
 
 namespace TaskBarApp.Core;
 
@@ -10,6 +11,12 @@ public interface IDeviceStateManager : IDisposable
 
     /// <summary>表示対象（フィルタ済み）の現在状態。スレッドセーフ。</summary>
     IReadOnlyList<DeviceState> GetSnapshot();
+
+    /// <summary>このセッションで一度でも残量が取れた全デバイス（TargetDevices・接続状態で絞らない）。名前（大小無視）→DeviceId 順。スレッドセーフ。</summary>
+    IReadOnlyList<DeviceState> GetKnownDevices();
+
+    /// <summary>設定を差し替える（内部で SettingsStore.Normalize したコピーを保持）。スナップショットを再計算し、変化があれば呼び出しスレッドで同期的に StatesChanged を発火。RefreshIntervalSeconds は実行中の定期更新には反映しない（再起動後に反映）。</summary>
+    void ApplySettings(AppSettings settings);
 
     /// <summary>監視開始＋即時 1 回目更新＋定期更新開始。2 回目以降は無視。</summary>
     void Start();

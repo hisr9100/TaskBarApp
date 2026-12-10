@@ -129,4 +129,41 @@ public sealed class SettingsStoreTests : IDisposable
         var s = SettingsStore.Normalize(new AppSettings { RefreshIntervalSeconds = input });
         Assert.Equal(expected, s.RefreshIntervalSeconds);
     }
+
+    [Fact]
+    public void SaveThenLoad_ShowNoDevices_RoundTrips()
+    {
+        var store = new SettingsStore(FilePath);
+        store.Save(new AppSettings { ShowNoDevices = true });
+        Assert.True(new SettingsStore(FilePath).LoadOrCreate().ShowNoDevices);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"TargetDevices\": []}")]
+    [InlineData("{\"TargetDevices\": null}")]
+    public void Load_MissingOrEmptyKeys_ShowNoDevicesFalse_TargetsEmpty(string json)
+    {
+        var s = LoadFrom(json);
+        Assert.False(s.ShowNoDevices);
+        Assert.Empty(s.TargetDevices);
+    }
+
+    [Fact]
+    public void Normalize_CopiesShowNoDevices()
+    {
+        Assert.True(SettingsStore.Normalize(new AppSettings { ShowNoDevices = true }).ShowNoDevices);
+        Assert.False(SettingsStore.Normalize(new AppSettings { ShowNoDevices = false }).ShowNoDevices);
+    }
+
+    [Fact]
+    public void Save_WritesShowNoDevicesRightAfterTargetDevices()
+    {
+        new SettingsStore(FilePath).Save(new AppSettings { ShowNoDevices = true });
+        string text = File.ReadAllText(FilePath);
+        int t = text.IndexOf("TargetDevices", StringComparison.Ordinal);
+        int n = text.IndexOf("ShowNoDevices", StringComparison.Ordinal);
+        int l = text.IndexOf("LowBatteryThreshold", StringComparison.Ordinal);
+        Assert.True(t >= 0 && t < n && n < l);
+    }
 }

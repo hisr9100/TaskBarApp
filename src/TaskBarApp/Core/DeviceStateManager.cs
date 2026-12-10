@@ -17,7 +17,7 @@ public sealed class DeviceStateManager : IDeviceStateManager
 
     private readonly IReadOnlyList<IBatteryProvider> _providers;
     private readonly IDeviceChangeSource? _changeSource;
-    private readonly AppSettings _settings;
+    private volatile AppSettings _settings;
     private readonly TimeProvider _timeProvider;
 
     private readonly object _lock = new();
@@ -67,6 +67,41 @@ public sealed class DeviceStateManager : IDeviceStateManager
         {
             return _snapshot;
         }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<DeviceState> GetKnownDevices()
+    {
+        lock (_lock)
+        {
+            return _states.Values
+                .Where(d => d.LastUpdated is not null)
+                .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(d => d.DeviceId, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public void ApplySettings(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        AppSettings copy = SettingsStore.Normalize(settings);
+
+        IReadOnlyList<DeviceState>? changed;
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _settings = copy;
+            changed = UpdateSnapshotLocked();
+        }
+
+        RaiseStatesChanged(changed);
     }
 
     /// <inheritdoc />
@@ -468,8 +503,9 @@ public sealed class DeviceStateManager : IDeviceStateManager
     /// <summary>スナップショットを再計算し、変化があれば新しいスナップショットを返す。_lock 内で呼ぶこと。</summary>
     private IReadOnlyList<DeviceState>? UpdateSnapshotLocked()
     {
-        IReadOnlyList<string> targets = (IReadOnlyList<string>?)_settings.TargetDevices ?? Array.Empty<string>();
-        IReadOnlyList<DeviceState> next = DeviceFilter.Apply(_states.Values, targets);
+        AppSettings settings = _settings;
+        IReadOnlyList<string> targets = (IReadOnlyList<string>?)settings.TargetDevices ?? Array.Empty<string>();
+        IReadOnlyList<DeviceState> next = DeviceFilter.Apply(_states.Values, targets, settings.ShowNoDevices);
 
         if (next.SequenceEqual(_snapshot))
         {
