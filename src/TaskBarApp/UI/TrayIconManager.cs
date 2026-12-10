@@ -16,6 +16,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly SynchronizationContext _ui;
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly ContextMenuStrip _menu;
+    private readonly LowBatteryTracker _lowBattery = new();
 
     private AppSettings _settings;
     private SettingsForm? _settingsForm;
@@ -29,7 +30,11 @@ public sealed class TrayIconManager : IDisposable
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _ui = uiContext ?? throw new ArgumentNullException(nameof(uiContext));
         _menu = BuildMenu();
+        LowBatteryNotificationSink = ShowLowBatteryBalloon;
     }
+
+    /// <summary>低残量通知の実発行（通知元アイコンのキー, タイトル, 本文）。既定はそのアイコンの ShowBalloonTip。テストで差し替える。</summary>
+    internal Action<string, string, string> LowBatteryNotificationSink { get; set; }
 
     /// <summary>「終了」が選ばれた。UI スレッドで発火。</summary>
     public event EventHandler? ExitRequested;
@@ -158,7 +163,7 @@ public sealed class TrayIconManager : IDisposable
     }
 
     /// <summary>設定ウィンドウの OK から呼ばれる。保存に成功したら即時反映して true。</summary>
-    private bool SaveSettings(AppSettings next)
+    internal bool SaveSettings(AppSettings next)
     {
         try
         {
@@ -246,21 +251,128 @@ public sealed class TrayIconManager : IDisposable
     }
 
     /// <summary>UI スレッドでのみ呼ぶ。</summary>
-    private void Apply(IReadOnlyList<DeviceState> states)
+    internal void Apply(IReadOnlyList<DeviceState> states)
     {
         if (_disposed)
         {
             return;
         }
 
+        states ??= Array.Empty<DeviceState>();
+
         try
         {
-            ApplyCore(states ?? Array.Empty<DeviceState>());
+            ApplyCore(states);
         }
         catch (Exception ex)
         {
             AppLog.Error("トレイアイコンの更新に失敗しました。", ex);
         }
+
+        try
+        {
+            NotifyLowBattery(states);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("低残量の通知処理に失敗しました。", ex);
+        }
+    }
+
+    /// <summary>UI スレッドでのみ呼ぶ（アイコン更新の後）。新たに低残量になった端末をバルーン（Win10/11 ではトースト）で通知する。</summary>
+    private void NotifyLowBattery(IReadOnlyList<DeviceState> states)
+    {
+        IReadOnlyList<DeviceState> toNotify = _lowBattery.Update(states, _settings.LowBatteryThreshold, _settings.NotifyLowBattery);
+        if (toNotify.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyList<(string Key, string Body)> groups = GroupLowBatteryNotifications(toNotify, GetIconKeysInDisplayOrder(states));
+        if (groups.Count == 0)
+        {
+            AppLog.Warn($"通知に使えるトレイアイコンが無いため、低残量の通知を表示できませんでした（{toNotify.Count} 件）。");
+            return;
+        }
+
+        foreach ((string key, string body) in groups)
+        {
+            try
+            {
+                LowBatteryNotificationSink(key, LowBatteryTracker.Title, body);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("低残量の通知の表示に失敗しました。", ex);
+            }
+        }
+    }
+
+    private void ShowLowBatteryBalloon(string key, string title, string body) =>
+        _entries[key].NotifyIcon.ShowBalloonTip(10000, title, body, ToolTipIcon.Warning);
+
+    /// <summary>
+    /// 現在あるアイコンのキーを決定的な順で返す: 表示対象の端末（states の順、DeviceId 重複は先勝ち）のうちアイコンがあるもの、
+    /// その後に placeholder（あれば）、最後にそれ以外の残存アイコン（序数順）。Dictionary の列挙順は削除・追加を挟むと表示順と一致しないため使わない。
+    /// </summary>
+    internal IReadOnlyList<string> GetIconKeysInDisplayOrder(IReadOnlyList<DeviceState> states)
+    {
+        var keys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (DeviceState s in states)
+        {
+            if (s is not null && seen.Add(s.DeviceId) && _entries.ContainsKey(s.DeviceId))
+            {
+                keys.Add(s.DeviceId);
+            }
+        }
+
+        if (seen.Add(PlaceholderId) && _entries.ContainsKey(PlaceholderId))
+        {
+            keys.Add(PlaceholderId);
+        }
+
+        // 作成失敗時に残した古いアイコンなど、表示対象外のものは最後に序数順で加える。
+        keys.AddRange(_entries.Keys.Where(k => !seen.Contains(k)).OrderBy(k => k, StringComparer.Ordinal));
+        return keys;
+    }
+
+    /// <summary>
+    /// 通知する端末ごとに通知元のアイコン（キー）を決め、同じアイコンに集まった本文を改行で連結する（アイコンの初出順）。
+    /// 端末自身のアイコンがあればそれ、無ければ iconKeys の先頭（placeholder を含む）。iconKeys が空なら空を返す。
+    /// </summary>
+    internal static IReadOnlyList<(string Key, string Body)> GroupLowBatteryNotifications(IReadOnlyList<DeviceState> toNotify, IReadOnlyList<string> iconKeys)
+    {
+        ArgumentNullException.ThrowIfNull(toNotify);
+        ArgumentNullException.ThrowIfNull(iconKeys);
+
+        if (iconKeys.Count == 0)
+        {
+            return Array.Empty<(string, string)>();
+        }
+
+        var available = new HashSet<string>(iconKeys, StringComparer.Ordinal);
+        var order = new List<string>();
+        var bodies = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (DeviceState state in toNotify)
+        {
+            if (state is null)
+            {
+                continue;
+            }
+
+            string key = available.Contains(state.DeviceId) ? state.DeviceId : iconKeys[0];
+            if (!bodies.TryGetValue(key, out List<string>? lines))
+            {
+                lines = new List<string>();
+                bodies[key] = lines;
+                order.Add(key);
+            }
+
+            lines.Add(LowBatteryTracker.FormatMessage(state));
+        }
+
+        return order.Select(k => (k, string.Join("\n", bodies[k]))).ToList();
     }
 
     private void ApplyCore(IReadOnlyList<DeviceState> states)

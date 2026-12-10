@@ -56,8 +56,8 @@ public class DeviceStateManagerTests
 
     private static FakeProvider P(string name, params BatteryReading[] rs) => new(name, () => rs);
 
-    private static DeviceStateManager Make(IBatteryProvider[] providers, FakeChangeSource? cs = null, AppSettings? settings = null)
-        => new(providers, cs, settings ?? new AppSettings());
+    private static DeviceStateManager Make(IBatteryProvider[] providers, FakeChangeSource? cs = null, AppSettings? settings = null, TimeProvider? tp = null)
+        => new(providers, cs, settings ?? new AppSettings(), tp);
 
     [Fact]
     public async Task Refresh_RaisesStatesChangedOnce_AndSnapshotHasContent()
@@ -489,5 +489,107 @@ public class DeviceStateManagerTests
     {
         using var m = Make(Array.Empty<IBatteryProvider>());
         Assert.Empty(m.GetKnownDevices());
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> cond, string what)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!cond())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new Xunit.Sdk.XunitException("Timed out waiting for: " + what);
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    private static async Task<(DeviceStateManager M, FakeProvider P, Microsoft.Extensions.Time.Testing.FakeTimeProvider Tp)> StartedAsync(int intervalSeconds)
+    {
+        var tp = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var p = P("PnP", R(Mouse, "Mouse", 80));
+        var m = Make(new IBatteryProvider[] { p }, null, new AppSettings { RefreshIntervalSeconds = intervalSeconds }, tp);
+        m.Start();
+        await WaitUntilAsync(() => m.CurrentRefreshPeriod is not null, "loop timer created");
+        await WaitUntilAsync(() => p.Calls >= 1, "initial refresh");
+        return (m, p, tp);
+    }
+
+    [Fact]
+    public async Task ApplySettings_ShorterInterval_TicksAtNewInterval()
+    {
+        var (m, p, tp) = await StartedAsync(300);
+        using (m)
+        {
+            Assert.Equal(TimeSpan.FromSeconds(300), m.CurrentRefreshPeriod);
+            int before = p.Calls;
+
+            m.ApplySettings(new AppSettings { RefreshIntervalSeconds = 10 });
+            Assert.Equal(TimeSpan.FromSeconds(10), m.CurrentRefreshPeriod);
+
+            tp.Advance(TimeSpan.FromSeconds(10));
+            await WaitUntilAsync(() => p.Calls > before, "tick at new interval");
+        }
+    }
+
+    [Fact]
+    public async Task ApplySettings_LongerInterval_DoesNotTickAtOldInterval()
+    {
+        var (m, p, tp) = await StartedAsync(10);
+        using (m)
+        {
+            int before = p.Calls;
+
+            m.ApplySettings(new AppSettings { RefreshIntervalSeconds = 60 });
+            Assert.Equal(TimeSpan.FromSeconds(60), m.CurrentRefreshPeriod);
+
+            tp.Advance(TimeSpan.FromSeconds(10));
+            await Task.Delay(200);
+            Assert.Equal(before, p.Calls);
+
+            tp.Advance(TimeSpan.FromSeconds(50));
+            await WaitUntilAsync(() => p.Calls > before, "tick at new longer interval");
+        }
+    }
+
+    [Fact]
+    public async Task ApplySettings_SameInterval_DoesNotRestartTimer()
+    {
+        var (m, p, tp) = await StartedAsync(60);
+        using (m)
+        {
+            int before = p.Calls;
+
+            tp.Advance(TimeSpan.FromSeconds(30));
+            m.ApplySettings(new AppSettings { RefreshIntervalSeconds = 60 });
+            Assert.Equal(TimeSpan.FromSeconds(60), m.CurrentRefreshPeriod);
+            tp.Advance(TimeSpan.FromSeconds(30));
+
+            await WaitUntilAsync(() => p.Calls > before, "tick without restart");
+        }
+    }
+
+    [Fact]
+    public async Task ApplySettings_ClampsInterval()
+    {
+        var (m, _, _) = await StartedAsync(60);
+        using (m)
+        {
+            m.ApplySettings(new AppSettings { RefreshIntervalSeconds = 1 });
+            Assert.Equal(TimeSpan.FromSeconds(AppSettings.MinRefreshIntervalSeconds), m.CurrentRefreshPeriod);
+
+            m.ApplySettings(new AppSettings { RefreshIntervalSeconds = int.MaxValue });
+            Assert.Equal(TimeSpan.FromSeconds(SettingsStore.MaxRefreshIntervalSeconds), m.CurrentRefreshPeriod);
+        }
+    }
+
+    [Fact]
+    public async Task Dispose_ThenApplySettings_DoesNotThrow()
+    {
+        var (m, _, _) = await StartedAsync(60);
+        m.Dispose();
+        var ex = Record.Exception(() => m.ApplySettings(new AppSettings { RefreshIntervalSeconds = 10 }));
+        Assert.Null(ex);
     }
 }

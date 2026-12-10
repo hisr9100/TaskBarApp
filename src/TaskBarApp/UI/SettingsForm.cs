@@ -169,7 +169,7 @@ internal sealed class SettingsForm : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3,
-            RowCount = 2,
+            RowCount = 3,
             Margin = new Padding(0, 0, 0, 8),
         };
         numbers.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -177,10 +177,22 @@ internal sealed class SettingsForm : Form
         numbers.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         numbers.Controls.Add(CreateRowLabel("低残量のしきい値:"), 0, 0);
         numbers.Controls.Add(ThresholdInput, 1, 0);
-        numbers.Controls.Add(CreateRowLabel("% 以下で赤く表示"), 2, 0);
+        numbers.Controls.Add(CreateRowLabel("% 以下で赤く表示・通知"), 2, 0);
         numbers.Controls.Add(CreateRowLabel("更新間隔:"), 0, 1);
         numbers.Controls.Add(IntervalInput, 1, 1);
-        numbers.Controls.Add(CreateRowLabel("秒（再起動後に反映）"), 2, 1);
+        IntervalUnitLabel = CreateRowLabel("秒");
+        numbers.Controls.Add(IntervalUnitLabel, 2, 1);
+
+        // 低残量の通知
+        NotifyLowBatteryCheck = new CheckBox
+        {
+            Text = "低残量を通知する",
+            AutoSize = true,
+            Checked = _current.NotifyLowBattery,
+            Anchor = AnchorStyles.Left,
+        };
+        numbers.Controls.Add(NotifyLowBatteryCheck, 0, 2);
+        numbers.SetColumnSpan(NotifyLowBatteryCheck, 3);
 
         // 自動起動
         StartWithWindowsCheck = new CheckBox
@@ -253,6 +265,9 @@ internal sealed class SettingsForm : Form
     internal NumericUpDown IntervalInput { get; }
 
     internal CheckBox StartWithWindowsCheck { get; }
+    internal Label IntervalUnitLabel { get; }
+
+    internal CheckBox NotifyLowBatteryCheck { get; }
 
     internal Button OkButton { get; }
 
@@ -305,6 +320,7 @@ internal sealed class SettingsForm : Form
         result.LowBatteryThreshold = (int)ThresholdInput.Value;
         result.RefreshIntervalSeconds = (int)IntervalInput.Value;
         result.StartWithWindows = StartWithWindowsCheck.Checked;
+        result.NotifyLowBattery = NotifyLowBatteryCheck.Checked;
 
         if (!IsTargetSelectionChanged())
         {

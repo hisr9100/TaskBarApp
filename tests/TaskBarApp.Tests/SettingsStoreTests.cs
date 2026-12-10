@@ -157,6 +157,28 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_MissingNotifyLowBatteryKey_DefaultsToTrue()
+    {
+        Assert.True(LoadFrom("{\"LowBatteryThreshold\": 15}").NotifyLowBattery);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SaveThenLoad_NotifyLowBattery_RoundTrips(bool value)
+    {
+        new SettingsStore(FilePath).Save(new AppSettings { NotifyLowBattery = value });
+        Assert.Equal(value, new SettingsStore(FilePath).LoadOrCreate().NotifyLowBattery);
+    }
+
+    [Fact]
+    public void Normalize_CopiesNotifyLowBattery()
+    {
+        Assert.False(SettingsStore.Normalize(new AppSettings { NotifyLowBattery = false }).NotifyLowBattery);
+        Assert.True(SettingsStore.Normalize(new AppSettings { NotifyLowBattery = true }).NotifyLowBattery);
+    }
+
+    [Fact]
     public void Save_WritesShowNoDevicesRightAfterTargetDevices()
     {
         new SettingsStore(FilePath).Save(new AppSettings { ShowNoDevices = true });

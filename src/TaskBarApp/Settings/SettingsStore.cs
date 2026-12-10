@@ -109,6 +109,7 @@ public sealed class SettingsStore
             RefreshIntervalSeconds = Math.Clamp(s.RefreshIntervalSeconds, AppSettings.MinRefreshIntervalSeconds, MaxRefreshIntervalSeconds),
             EnableGattFallback = s.EnableGattFallback,
             StartWithWindows = s.StartWithWindows,
+            NotifyLowBattery = s.NotifyLowBattery,
         };
     }
 }

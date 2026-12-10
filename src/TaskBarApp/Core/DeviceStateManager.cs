@@ -29,6 +29,7 @@ public sealed class DeviceStateManager : IDeviceStateManager
     private readonly ITimer _connectedFollowUpTimer;
 
     private IReadOnlyList<DeviceState> _snapshot = Array.Empty<DeviceState>();
+    private PeriodicTimer? _loopTimer;
     private long _watcherSequence;
     private bool _debouncePending;
     private bool _disposed;
@@ -98,10 +99,33 @@ public sealed class DeviceStateManager : IDeviceStateManager
             }
 
             _settings = copy;
+
+            // 定期更新タイマーが動いていれば新しい間隔で再始動する（同じ間隔なら触らない）。
+            if (_loopTimer is not null)
+            {
+                TimeSpan period = TimeSpan.FromSeconds(ClampRefreshIntervalSeconds(copy.RefreshIntervalSeconds));
+                if (_loopTimer.Period != period)
+                {
+                    _loopTimer.Period = period;
+                }
+            }
+
             changed = UpdateSnapshotLocked();
         }
 
         RaiseStatesChanged(changed);
+    }
+
+    /// <summary>実行中の定期更新タイマーの間隔（未開始・終了後は null）。テスト用。</summary>
+    internal TimeSpan? CurrentRefreshPeriod
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _loopTimer?.Period;
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -202,19 +226,12 @@ public sealed class DeviceStateManager : IDeviceStateManager
                     return;
                 }
 
-                int threshold = _settings.LowBatteryThreshold;
                 foreach (BatteryReading reading in merged)
                 {
                     _states.TryGetValue(reading.DeviceId, out DeviceState? previous);
                     ConnectionState? watcher = TakeWatcherConnectionLocked(reading, refreshStartSequence);
 
                     DeviceState next = ReadingMerger.Apply(previous, reading, watcher);
-
-                    if (next.BatteryPercent is int now && now <= threshold
-                        && (previous?.BatteryPercent is not int before || before > threshold))
-                    {
-                        // TODO: 低残量トースト通知（しきい値を下回った時に1回だけ）
-                    }
 
                     if (previous is not null && !string.Equals(previous.DeviceId, next.DeviceId, StringComparison.Ordinal))
                     {
@@ -364,10 +381,21 @@ public sealed class DeviceStateManager : IDeviceStateManager
             AppLog.Error("Initial refresh failed.", ex);
         }
 
-        int seconds = ClampRefreshIntervalSeconds(_settings.RefreshIntervalSeconds);
+        PeriodicTimer timer;
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            int seconds = ClampRefreshIntervalSeconds(_settings.RefreshIntervalSeconds);
+            timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds), _timeProvider);
+            _loopTimer = timer;
+        }
+
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds), _timeProvider);
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
             {
                 try
@@ -391,6 +419,18 @@ public sealed class DeviceStateManager : IDeviceStateManager
         catch (Exception ex)
         {
             AppLog.Error("Refresh loop terminated unexpectedly.", ex);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                if (ReferenceEquals(_loopTimer, timer))
+                {
+                    _loopTimer = null;
+                }
+            }
+
+            timer.Dispose();
         }
     }
 
