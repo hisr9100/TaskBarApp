@@ -83,6 +83,8 @@ public sealed class TrayIconManager : IDisposable
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
+        menu.Items.Add(new ToolStripMenuItem($"TaskBarApp v{AppVersion.Display}") { Enabled = false });
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("今すぐ更新", null, (_, _) => OnRefreshClicked());
         menu.Items.Add("設定", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());

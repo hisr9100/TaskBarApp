@@ -28,6 +28,20 @@ dotnet run --project src/TaskBarApp
 ビルド済みの exe は `src\TaskBarApp\bin\Debug\net10.0-windows10.0.19041.0\TaskBarApp.exe` です。
 起動するとトレイに常駐します。終了はトレイアイコンの右クリックメニュー「終了」から行います。
 
+## ダウンロード
+
+[Releases](https://github.com/hisr9100/TaskBarApp/releases) から `TaskBarApp-vX.Y.Z-win-x64.zip` を取得し、展開した `TaskBarApp.exe` を実行します（.NET ランタイム同梱の単一ファイルなので、.NET のインストールは不要です）。
+
+## バージョンとリリース手順
+
+バージョンはリポジトリ直下の `Directory.Build.props` の `<Version>` で一か所管理しています（右クリックメニューの先頭に表示されます）。
+
+1. `Directory.Build.props` の `<Version>` を上げる（例: `0.1.0` → `0.2.0`）。
+2. main に push する。
+3. GitHub Actions の Release ワークフローが、テスト → win-x64 単一ファイルの発行 → タグ `v{Version}` と GitHub Release（自動生成のリリースノートと zip 付き）の作成を行います。
+
+同じバージョンのタグが既にある場合は何もしません。Actions 画面から Release ワークフローを手動実行（workflow_dispatch）することもできます。PR と main への push では CI ワークフローがビルドとテストを行います。
+
 ## `--dump`（診断出力）
 
 トレイを出さずに、各 Provider（PnP / GATT）の取得結果と診断情報（参照したデバイスノード、プロパティ型、CR コード等）を出力して終了します。

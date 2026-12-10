@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    アプリのバージョンはここで一か所管理する。
+    この値を上げて main に push すると、GitHub Actions（.github/workflows/release.yml）が
+    タグ v{Version} と GitHub Release を自動で作成する。
+  -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>
