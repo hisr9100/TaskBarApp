@@ -256,6 +256,10 @@ public sealed class TrayIconManager : IDisposable
         }
     }
 
+    /// <summary>テスト用: キーのアイコンに付いている uID（アイコンが無ければ null）。</summary>
+    internal uint? GetTrayIconId(string key) =>
+        _entries.TryGetValue(key, out Entry? entry) ? TrayIconIdentity.GetId(entry.NotifyIcon) : null;
+
     /// <summary>UI スレッドでのみ呼ぶ。</summary>
     internal void Apply(IReadOnlyList<DeviceState> states)
     {
@@ -492,6 +496,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            AssignStableId(notifyIcon, id);
             notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }
@@ -502,6 +507,22 @@ public sealed class TrayIconManager : IDisposable
         }
 
         _entries[id] = new Entry(notifyIcon, icon, IntPtr.Zero, null, ownsIcon: false);
+    }
+
+    /// <summary>表示前の NotifyIcon に、キーごとに固定の uID を付ける（ピン留めを再起動・再接続後も保つため。<see cref="TrayIconIdentity"/>）。</summary>
+    private void AssignStableId(NotifyIcon notifyIcon, string key)
+    {
+        var used = new HashSet<uint>();
+        foreach ((string otherKey, Entry entry) in _entries)
+        {
+            if (otherKey != key && TrayIconIdentity.GetId(entry.NotifyIcon) is uint otherId)
+            {
+                used.Add(otherId);
+            }
+        }
+
+        uint id = TrayIconIdentity.PickUnused(TrayIconIdentity.GetStableId(key, PlaceholderId), used);
+        TrayIconIdentity.TryAssign(notifyIcon, id);
     }
 
     private void UpsertDevice(string id, DeviceState state, int threshold, int sizePx)
@@ -556,6 +577,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            AssignStableId(notifyIcon, id);
             notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }

@@ -307,4 +307,31 @@ public class TrayIconManagerNotificationTests
     {
         Assert.Empty(TrayIconManager.GroupLowBatteryNotifications(new[] { Dev(IdA, "A", 5) }, Array.Empty<string>()));
     }
+
+    [Fact]
+    public void TrayIconId_IsStableAcrossReconnectAndRestart()
+    {
+        uint expected = TrayIconIdentity.GetStableId(IdA, "__app__");
+        WithHarness(h =>
+        {
+            h.Tray.Apply(new[] { Dev(IdA, "Sample Mouse", 50) });
+            Assert.Equal(expected, h.Tray.GetTrayIconId(IdA));
+
+            // 切断（アイコンが消えてアプリアイコンになる）→ 再接続しても同じ uID。
+            h.Tray.Apply(Array.Empty<DeviceState>());
+            Assert.Null(h.Tray.GetTrayIconId(IdA));
+            Assert.Equal(TrayIconIdentity.PlaceholderId, h.Tray.GetTrayIconId("__app__"));
+
+            h.Tray.Apply(new[] { Dev(IdA, "Sample Mouse", 50) });
+            Assert.Equal(expected, h.Tray.GetTrayIconId(IdA));
+        });
+
+        // アプリの再起動（別の TrayIconManager）でも同じ uID。
+        WithHarness(h =>
+        {
+            h.Tray.Apply(new[] { Dev(IdB, "Sample Earbuds", 80), Dev(IdA, "Sample Mouse", 50) });
+            Assert.Equal(expected, h.Tray.GetTrayIconId(IdA));
+            Assert.Equal(TrayIconIdentity.GetStableId(IdB, "__app__"), h.Tray.GetTrayIconId(IdB));
+        });
+    }
 }
