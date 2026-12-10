@@ -5,6 +5,6 @@
     タグ v{Version} と GitHub Release を自動で作成する。
   -->
   <PropertyGroup>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
   </PropertyGroup>
 </Project>

@@ -80,30 +80,20 @@ public sealed class TrayIconManager : IDisposable
         _menu.Dispose();
     }
 
-    private ContextMenuStrip BuildMenu()
+    private ContextMenuStrip BuildMenu() =>
+        CreateMenu(OpenSettings, () => ExitRequested?.Invoke(this, EventArgs.Empty));
+
+    /// <summary>右クリックメニュー: タイトル（グレーアウト）／設定／終了。</summary>
+    internal static ContextMenuStrip CreateMenu(Action openSettings, Action exit)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem($"TaskBarApp v{AppVersion.Display}") { Enabled = false });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("今すぐ更新", null, (_, _) => OnRefreshClicked());
-        menu.Items.Add("設定", null, (_, _) => OpenSettings());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("終了", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add("設定", null, (_, _) => openSettings());
+        menu.Items.Add("終了", null, (_, _) => exit());
 
         // TODO: Windows 起動時の自動起動（HKCU\Software\Microsoft\Windows\CurrentVersion\Run）
         return menu;
-    }
-
-    private void OnRefreshClicked()
-    {
-        try
-        {
-            _manager.RequestRefresh();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("更新要求に失敗しました。", ex);
-        }
     }
 
     private void OpenSettings()
