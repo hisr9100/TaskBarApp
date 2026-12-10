@@ -22,4 +22,7 @@ public sealed class AppSettings
 
     /// <summary>PnP で値が無い BLE デバイスに GATT を試すか。</summary>
     public bool EnableGattFallback { get; set; } = true;
+
+    /// <summary>Windows 起動時に自動で起動するか（HKCU の Run に登録）。既定 true。</summary>
+    public bool StartWithWindows { get; set; } = true;
 }

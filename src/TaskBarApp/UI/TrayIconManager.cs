@@ -163,6 +163,12 @@ public sealed class TrayIconManager : IDisposable
         // 保存済みの内容を先に手元の設定にしておく（反映で失敗しても、次に開く設定ウィンドウはファイルと一致する）。
         _settings = SettingsStore.Normalize(next);
 
+        // 自動起動の登録/解除。失敗しても設定は保存済みなので閉じてよい（次回起動時にも設定に合わせて登録し直す）。
+        if (!App.AutoStart.TrySyncCurrentUser(_settings.StartWithWindows, out Exception? autoStartError))
+        {
+            ShowError($"設定は保存しましたが、自動起動の{(_settings.StartWithWindows ? "登録" : "解除")}に失敗しました。\n{autoStartError?.Message}");
+        }
+
         try
         {
             // ApplySettings は同期的に StatesChanged を発火し、OnStatesChanged が ApplyLatest を Post する。
