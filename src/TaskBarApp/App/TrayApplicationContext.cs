@@ -31,6 +31,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             providers.Add(new GattBatteryProvider());
         }
 
+        // GATT の要否判定（それまでの結果が 0 件なら試す）に影響しないよう、Logitech は最後に置く。
+        providers.Add(new LogitechBatteryProvider());
+
         var watcher = new BluetoothConnectionWatcher();
         try
         {

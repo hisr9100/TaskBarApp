@@ -65,7 +65,7 @@ internal static class DumpMode
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(OverallTimeout);
 
-        IBatteryProvider[] providers = { new PnpBatteryProvider(), new GattBatteryProvider() };
+        IBatteryProvider[] providers = { new PnpBatteryProvider(), new GattBatteryProvider(), new LogitechBatteryProvider() };
         var results = new List<(string ProviderName, IReadOnlyList<BatteryReading> Readings, IReadOnlyList<string> Diagnostics)>();
 
         foreach (IBatteryProvider provider in providers)

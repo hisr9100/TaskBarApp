@@ -5,5 +5,5 @@ namespace TaskBarApp.Providers;
 /// </summary>
 public interface ILogitechBatteryProvider : IBatteryProvider
 {
-    // TODO v1.1: Lightspeed レシーバー経由 HID++ 2.0 (feature 0x1000/0x1004) で G PRO SUPERLIGHT の残量取得
+    // 実装: LogitechBatteryProvider（LIGHTSPEED / Unifying レシーバー経由・USB 直結の HID++ 2.0）。
 }

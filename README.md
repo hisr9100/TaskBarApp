@@ -1,6 +1,6 @@
 # TaskBarApp
 
-Windows 11 のタスクバー通知領域（システムトレイ）に、Bluetooth イヤホン等のバッテリー残量を表示する WinForms 常駐アプリです。
+Windows 11 のタスクバー通知領域（システムトレイ）に、Bluetooth イヤホン等や Logitech（Logicool）ワイヤレスマウス等のバッテリー残量を表示する WinForms 常駐アプリです。
 
 - 残量が取れたデバイスごとに 1 つのトレイアイコンを出します。未接続と判定された端末と、残量が取れていない端末は出しません（接続状態が不明でも残量が取れていれば表示します）。切断するとそのアイコンは消えます（以前の灰色 `--` 表示は廃止しました）。
   - アイコンには残量の数字を大きく左上に、`%` を小さく右下に描きます。
@@ -8,6 +8,7 @@ Windows 11 のタスクバー通知領域（システムトレイ）に、Blueto
 - 表示対象が 0 件のときは、アプリアイコンを 1 つだけ出します（ツールチップは「TaskBarApp - 接続中の端末なし」。設定で何も表示しない（`ShowNoDevices: true`）ときは「TaskBarApp - 表示する端末なし（設定で非表示）」）。端末のアイコンを 1 つも作れなかったときも代わりにこのアイコンを出します（ツールチップは「TaskBarApp - アイコンの作成に失敗しました」）。このアイコンからも右クリックメニューを使えます。
 - アイコンにマウスを乗せると、デバイス名・残量・更新時刻をツールチップで表示します。
 - 右クリックメニュー: バージョン表示（グレーアウト）／「設定」（設定ウィンドウを開く。既に開いていれば前面に出す）／「終了」
+- Logitech のワイヤレスデバイス（LIGHTSPEED / Unifying レシーバー経由、または USB 直結）は、Windows の設定に % が出ない機種でも HID++ 2.0 で直接残量を読みます。G HUB は不要です（起動していても共存します）。設定上のデバイス ID は `LOGI-{レシーバーの PID}-{デバイス番号}`（例 `LOGI-C547-01`）、表示名はデバイスが返す名前です。
 - 定期更新（既定 60 秒）に加え、Bluetooth の接続・切断を検知すると自動で再取得します。
 - 多重起動はできません（2 つ目は何もせずに終了します）。
 
@@ -46,7 +47,7 @@ dotnet run --project src/TaskBarApp
 
 ## `--dump`（診断出力）
 
-トレイを出さずに、各 Provider（PnP / GATT）の取得結果と診断情報（参照したデバイスノード、プロパティ型、CR コード等）を出力して終了します。
+トレイを出さずに、各 Provider（PnP / GATT / Logitech）の取得結果と診断情報（参照したデバイスノード、プロパティ型、CR コード等）を出力して終了します。
 多重起動防止の対象外なので、常駐中でも実行できます。
 
 ```
@@ -161,7 +162,8 @@ src/TaskBarApp/                      アプリ本体 (net10.0-windows10.0.19041.
     GattBatteryProvider.cs           BLE の GATT Battery Service (0x180F) から残量を取得
     BluetoothConnectionWatcher.cs    DeviceWatcher による接続・切断の監視
     BluetoothAddress.cs              BT アドレスの正規化
-    ILogitechBatteryProvider.cs ほか Logitech HID++ 用の枠（v1.1 で実装予定）
+    LogitechBatteryProvider.cs       Logitech デバイスの残量を HID++ 2.0（0x1004 Unified Battery / 0x1000）で取得
+    Logitech/                        HID の列挙・オープン（HidNative）、HID++ の組み立てと解析（HidPlusPlus）、送受信（HidPlusPlusChannel）
   Core/
     DeviceStateManager.cs            定期更新・接続変化時の再取得、Provider 結果の集約、StatesChanged 通知
     ReadingMerger.cs                 複数 Provider の結果の統合
@@ -210,7 +212,7 @@ PnpBatteryProvider はこれらのノードを探して値を採用し、`--dump
 - Windows 起動時の自動起動（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）は未実装です（TODO）。必要ならスタートアップフォルダに exe のショートカットを置いてください。
 - 設定ウィンドウでの変更は即時反映されますが、更新間隔（`RefreshIntervalSeconds`）だけは再起動後に反映されます。settings.json を手で編集した場合は再起動が必要です。
 - 設定ウィンドウの端末一覧に出るのは、残量が取れたことのある端末だけです。それ以外の端末を指定したい場合は settings.json に直接書いてください。
-- Logitech（G PRO SUPERLIGHT 等、Lightspeed レシーバー経由の HID++）の残量取得は v1.1 で対応予定です。
+- Logitech の残量は Unified Battery (0x1004) と Battery Level Status (0x1000) に対応しています。電圧だけを返す古い機種（0x1001 のみ）は未対応です。マウスが電源オフ・スリープでレシーバーに応答しないときは未接続扱いになり、アイコンは消えます（次回の更新で応答すれば再表示）。
 - GATT による取得は BLE 機器で未検証です。
 - 残量はデバイスが Windows に報告した値です。アイコンを出すのは残量が取れていて未接続と判定されていないデバイスだけで、切断したデバイスのアイコンは消えます。
 - プロセスを強制終了した場合、トレイにアイコンが残ることがあります（マウスを乗せると消えます）。
