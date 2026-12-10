@@ -99,9 +99,20 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("設定", null, (_, _) => openSettings());
         menu.Items.Add("終了", null, (_, _) => exit());
-
-        // TODO: Windows 起動時の自動起動（HKCU\Software\Microsoft\Windows\CurrentVersion\Run）
         return menu;
+    }
+
+    /// <summary>アイコンの左クリックで設定ウィンドウを開く（右クリックは従来どおりメニュー）。</summary>
+    internal static bool ShouldOpenSettingsOnClick(MouseButtons button) => button == MouseButtons.Left;
+
+    private void OnIconMouseClick(object? sender, MouseEventArgs e)
+    {
+        if (_disposed || !ShouldOpenSettingsOnClick(e.Button))
+        {
+            return;
+        }
+
+        OpenSettings();
     }
 
     private void OpenSettings()
@@ -363,6 +374,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }
         catch
@@ -426,6 +438,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }
         catch
