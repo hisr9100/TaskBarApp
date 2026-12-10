@@ -1,7 +1,7 @@
 name: Release
 
 # Directory.Build.props の <Version> を上げて main に push すると、
-# タグ v{Version} と GitHub Release（win-x64 の zip 付き）を作成する。
+# タグ v{Version} と GitHub Release（win-x64 の単一 exe 付き）を作成する。
 # 同じバージョンのタグが既にあれば何もしない。
 on:
   push:
@@ -51,13 +51,12 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         run: >
           dotnet publish src/TaskBarApp/TaskBarApp.csproj -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -o publish
 
-      - name: zip 作成
+      - name: exe をリリース用の名前にする
         if: steps.version.outputs.exists == 'false'
-        run: |
-          Copy-Item README.md publish/
-          Compress-Archive -Path publish/* -DestinationPath "TaskBarApp-${{ steps.version.outputs.tag }}-win-x64.zip"
+        run: Copy-Item publish/TaskBarApp.exe "TaskBarApp-${{ steps.version.outputs.tag }}-win-x64.exe"
 
       - name: タグと GitHub Release を作成
         if: steps.version.outputs.exists == 'false'
@@ -65,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           gh release create "${{ steps.version.outputs.tag }}"
-          "TaskBarApp-${{ steps.version.outputs.tag }}-win-x64.zip"
+          "TaskBarApp-${{ steps.version.outputs.tag }}-win-x64.exe"
           --target "${{ github.sha }}"
           --title "TaskBarApp ${{ steps.version.outputs.tag }}"
           --generate-notes

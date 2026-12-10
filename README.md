@@ -30,7 +30,7 @@ dotnet run --project src/TaskBarApp
 
 ## ダウンロード
 
-[Releases](https://github.com/hisr9100/TaskBarApp/releases) から `TaskBarApp-vX.Y.Z-win-x64.zip` を取得し、展開した `TaskBarApp.exe` を実行します（.NET ランタイム同梱の単一ファイルなので、.NET のインストールは不要です）。
+[Releases](https://github.com/hisr9100/TaskBarApp/releases) から `TaskBarApp-vX.Y.Z-win-x64.exe` をダウンロードして、そのまま実行します（.NET ランタイム同梱の単一ファイルなので、.NET のインストールは不要です）。
 
 ## バージョンとリリース手順
 
@@ -38,7 +38,7 @@ dotnet run --project src/TaskBarApp
 
 1. `Directory.Build.props` の `<Version>` を上げる（例: `0.1.0` → `0.2.0`）。
 2. main に push する。
-3. GitHub Actions の Release ワークフローが、テスト → win-x64 単一ファイルの発行 → タグ `v{Version}` と GitHub Release（自動生成のリリースノートと zip 付き）の作成を行います。
+3. GitHub Actions の Release ワークフローが、テスト → win-x64 単一ファイルの発行 → タグ `v{Version}` と GitHub Release（自動生成のリリースノートと exe 付き）の作成を行います。
 
 同じバージョンのタグが既にある場合は何もしません。Actions 画面から Release ワークフローを手動実行（workflow_dispatch）することもできます。PR と main への push では CI ワークフローがビルドとテストを行います。
 
