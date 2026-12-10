@@ -194,6 +194,15 @@ internal sealed class SettingsForm : Form
         numbers.Controls.Add(NotifyLowBatteryCheck, 0, 2);
         numbers.SetColumnSpan(NotifyLowBatteryCheck, 3);
 
+        // 自動起動
+        StartWithWindowsCheck = new CheckBox
+        {
+            Text = "Windows の起動時に自動で起動する",
+            AutoSize = true,
+            Checked = _current.StartWithWindows,
+            Margin = new Padding(3, 0, 3, 8),
+        };
+
         // ボタン
         OkButton = new Button { Text = "OK", AutoSize = true, MinimumSize = new Size(80, 0) };
         CancelButtonControl = new Button { Text = "キャンセル", AutoSize = true, MinimumSize = new Size(80, 0) };
@@ -211,6 +220,7 @@ internal sealed class SettingsForm : Form
 
         root.Controls.Add(group);
         root.Controls.Add(numbers);
+        root.Controls.Add(StartWithWindowsCheck);
         root.Controls.Add(buttons);
         Controls.Add(root);
 
@@ -254,6 +264,7 @@ internal sealed class SettingsForm : Form
 
     internal NumericUpDown IntervalInput { get; }
 
+    internal CheckBox StartWithWindowsCheck { get; }
     internal Label IntervalUnitLabel { get; }
 
     internal CheckBox NotifyLowBatteryCheck { get; }
@@ -308,6 +319,7 @@ internal sealed class SettingsForm : Form
         AppSettings result = SettingsStore.Normalize(_current);
         result.LowBatteryThreshold = (int)ThresholdInput.Value;
         result.RefreshIntervalSeconds = (int)IntervalInput.Value;
+        result.StartWithWindows = StartWithWindowsCheck.Checked;
         result.NotifyLowBattery = NotifyLowBatteryCheck.Checked;
 
         if (!IsTargetSelectionChanged())

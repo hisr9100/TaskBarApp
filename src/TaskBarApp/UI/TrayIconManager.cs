@@ -22,9 +22,15 @@ public sealed class TrayIconManager : IDisposable
     private SettingsForm? _settingsForm;
     private volatile bool _disposed;
     private bool _shown;
+    private readonly Func<bool, Exception?> _autoStartSync;
 
-    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, SettingsStore store, SynchronizationContext uiContext)
+    /// <param name="autoStartSync">
+    /// 設定保存後に自動起動の登録をそろえる処理（引数: 有効か。戻り値: 失敗時の例外、成功なら null）。
+    /// 省略時は何もしない（テストで実レジストリに触れないため）。常駐時は TrayApplicationContext が実処理を渡す。
+    /// </param>
+    public TrayIconManager(IDeviceStateManager manager, AppSettings settings, SettingsStore store, SynchronizationContext uiContext, Func<bool, Exception?>? autoStartSync = null)
     {
+        _autoStartSync = autoStartSync ?? (_ => null);
         _manager = manager ?? throw new ArgumentNullException(nameof(manager));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -104,9 +110,20 @@ public sealed class TrayIconManager : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("設定", null, (_, _) => openSettings());
         menu.Items.Add("終了", null, (_, _) => exit());
-
-        // TODO: Windows 起動時の自動起動（HKCU\Software\Microsoft\Windows\CurrentVersion\Run）
         return menu;
+    }
+
+    /// <summary>アイコンの左クリックで設定ウィンドウを開く（右クリックは従来どおりメニュー）。</summary>
+    internal static bool ShouldOpenSettingsOnClick(MouseButtons button) => button == MouseButtons.Left;
+
+    private void OnIconMouseClick(object? sender, MouseEventArgs e)
+    {
+        if (_disposed || !ShouldOpenSettingsOnClick(e.Button))
+        {
+            return;
+        }
+
+        OpenSettings();
     }
 
     private void OpenSettings()
@@ -167,6 +184,12 @@ public sealed class TrayIconManager : IDisposable
 
         // 保存済みの内容を先に手元の設定にしておく（反映で失敗しても、次に開く設定ウィンドウはファイルと一致する）。
         _settings = SettingsStore.Normalize(next);
+
+        // 自動起動の登録/解除。失敗しても設定は保存済みなので閉じてよい（次回起動時にも設定に合わせて登録し直す）。
+        if (_autoStartSync(_settings.StartWithWindows) is Exception autoStartError)
+        {
+            ShowError($"設定は保存しましたが、自動起動の{(_settings.StartWithWindows ? "登録" : "解除")}に失敗しました。\n{autoStartError.Message}");
+        }
 
         try
         {
@@ -469,6 +492,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }
         catch
@@ -532,6 +556,7 @@ public sealed class TrayIconManager : IDisposable
                 Text = text,
                 ContextMenuStrip = _menu,
             };
+            notifyIcon.MouseClick += OnIconMouseClick;
             notifyIcon.Visible = true;
         }
         catch

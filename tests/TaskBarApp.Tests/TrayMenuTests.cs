@@ -31,4 +31,13 @@ public class TrayMenuTests
         Assert.Equal(1, settings);
         Assert.Equal(1, exit);
     }
+
+    [Theory]
+    [InlineData(MouseButtons.Left, true)]
+    [InlineData(MouseButtons.Right, false)]
+    [InlineData(MouseButtons.Middle, false)]
+    public void LeftClickOnly_OpensSettings(MouseButtons button, bool expected)
+    {
+        Assert.Equal(expected, TrayIconManager.ShouldOpenSettingsOnClick(button));
+    }
 }

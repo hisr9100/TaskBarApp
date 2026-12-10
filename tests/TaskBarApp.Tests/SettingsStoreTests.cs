@@ -157,9 +157,9 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Load_MissingNotifyLowBatteryKey_DefaultsToTrue()
+    public void Load_MissingNotifyLowBatteryKey_DefaultsToFalse()
     {
-        Assert.True(LoadFrom("{\"LowBatteryThreshold\": 15}").NotifyLowBattery);
+        Assert.False(LoadFrom("{\"LowBatteryThreshold\": 15}").NotifyLowBattery);
     }
 
     [Theory]

@@ -108,6 +108,7 @@ public sealed class SettingsStore
             LowBatteryThreshold = Math.Clamp(s.LowBatteryThreshold, 0, 100),
             RefreshIntervalSeconds = Math.Clamp(s.RefreshIntervalSeconds, AppSettings.MinRefreshIntervalSeconds, MaxRefreshIntervalSeconds),
             EnableGattFallback = s.EnableGattFallback,
+            StartWithWindows = s.StartWithWindows,
             NotifyLowBattery = s.NotifyLowBattery,
         };
     }
